@@ -48,7 +48,9 @@ export default function TripNavigation() {
   const patchRide = useRideStore((s) => s.patchRide);
   const clear = useRideStore((s) => s.clear);
 
-  const [pos, setPos] = useState<{ latitude: number; longitude: number; heading: number | null } | null>(null);
+  const [pos, setPos] = useState<{ latitude: number; longitude: number; heading: number | null; accuracy: number | null } | null>(null);
+  // Camera follows the driver until they pan the map; the recenter button turns following back on.
+  const [follow, setFollow] = useState(true);
   const [steps, setSteps] = useState<RouteStep[]>([]);
   const [polyPts, setPolyPts] = useState<{ latitude: number; longitude: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,6 +126,7 @@ export default function TripNavigation() {
             latitude: loc.coords.latitude,
             longitude: loc.coords.longitude,
             heading: loc.coords.heading ?? null,
+            accuracy: loc.coords.accuracy ?? null,
           });
         },
       );
@@ -141,7 +144,7 @@ export default function TripNavigation() {
   }, [ride?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- turn-by-turn compute + voice ---------------------------------
-  const tbt = computeTbt(steps, pos, stepIdxRef.current);
+  const tbt = computeTbt(steps, pos, stepIdxRef.current, polyPts);
   stepIdxRef.current = tbt.stepIndex;
 
   useEffect(() => {
@@ -160,19 +163,24 @@ export default function TripNavigation() {
     Speech.speak(lead + step.instruction, { rate: 1.0 });
   }, [tbt.stepIndex, Math.round((tbt.distanceToManeuver || 0) / 20)]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Re-route 1.5 s after leaving the route, then every 10 s while still off it (a failed or
+  // still-wrong re-route used to leave "Re-routing..." up for good).
+  const posRef = useRef(pos);
+  posRef.current = pos;
   useEffect(() => {
-    if (tbt.isOffRoute && pos && !loading) {
-      // Debounced re-route.
-      const t = setTimeout(() => {
-        loadRoute(phase, { lat: pos.latitude, lng: pos.longitude });
-      }, 1500);
-      return () => clearTimeout(t);
-    }
-  }, [tbt.isOffRoute]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!tbt.isOffRoute || loading) return;
+    const reroute = () => {
+      const p = posRef.current;
+      if (p) loadRoute(phase, { lat: p.latitude, lng: p.longitude });
+    };
+    const first = setTimeout(reroute, 1500);
+    const again = setInterval(reroute, 10_000);
+    return () => { clearTimeout(first); clearInterval(again); };
+  }, [tbt.isOffRoute, loading, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- camera follow -----------------------------------------------
   useEffect(() => {
-    if (!MAPS_AVAILABLE || !pos || !mapRef.current?.animateCamera) return;
+    if (!follow || !MAPS_AVAILABLE || !pos || !mapRef.current?.animateCamera) return;
     mapRef.current.animateCamera(
       {
         center: { latitude: pos.latitude, longitude: pos.longitude },
@@ -182,7 +190,7 @@ export default function TripNavigation() {
       },
       { duration: 800 },
     );
-  }, [pos?.latitude, pos?.longitude, pos?.heading]);
+  }, [follow, pos?.latitude, pos?.longitude, pos?.heading]);
 
   // --- phase actions ---------------------------------------------
   const primaryAction = async () => {
@@ -204,7 +212,9 @@ export default function TripNavigation() {
           await loadRoute('dropoff');
         }
       } else if (ride.status === 'IN_PROGRESS') {
-        await ridesApi.complete(rideId);
+        // Store the COMPLETED ride right away: DriverRuntime then stops the trip location service
+        // (and its "sharing your live location" notification) instead of waiting for Finish.
+        setRide(await ridesApi.complete(rideId));
         Speech.stop();
         router.replace(`/driver/trip/${rideId}/complete`);
       }
@@ -291,6 +301,7 @@ export default function TripNavigation() {
         style={StyleSheet.absoluteFill}
         showsUserLocation
         showsMyLocationButton={false}
+        onPanDrag={() => { if (follow) setFollow(false); }}
         initialRegion={{
           latitude: pos?.latitude ?? destPoint.lat,
           longitude: pos?.longitude ?? destPoint.lng,
@@ -337,7 +348,10 @@ export default function TripNavigation() {
       {MAPS_AVAILABLE && (
         <Pressable
           style={styles.recenter}
-          onPress={() => pos && mapRef.current?.animateCamera?.({ center: pos, zoom: 17, pitch: 45 })}>
+          onPress={() => {
+            setFollow(true);
+            if (pos) mapRef.current?.animateCamera?.({ center: { latitude: pos.latitude, longitude: pos.longitude }, zoom: 17, pitch: 45 });
+          }}>
           <MaterialCommunityIcons name="crosshairs-gps" size={20} color="#111" />
         </Pressable>
       )}

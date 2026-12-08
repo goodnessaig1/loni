@@ -15,43 +15,51 @@ const TERMINAL = ['COMPLETED', 'CANCELLED', 'NO_DRIVERS', 'FAILED', 'IDLE'];
  *
  * Mount once, on the home tab.
  */
+let inFlight = false;
+
+/** Bring the local ride in line with the server once. Safe to call from anywhere (socket reconnect,
+ *  app foreground, the poll): calls never overlap, and an older answer can't overwrite a newer event
+ *  (the store compares server versions). */
+export async function pullActiveRide(): Promise<void> {
+  if (inFlight) return;
+  inFlight = true;
+  const store = useRideStore.getState();
+  const local = store.ride;
+  try {
+    if (local && !TERMINAL.includes(local.status)) {
+      // We have a live ride - fetch that exact one so we still see the
+      // COMPLETED / CANCELLED transition (which /active hides).
+      const fresh = await ridesApi.get(local.id);
+      useRideStore.getState().patchRide(fresh);
+    } else {
+      const active = await ridesApi.active();
+      if (active && !TERMINAL.includes(active.status)) useRideStore.getState().setRide(active);
+    }
+  } catch {
+    /* offline - keep what we have */
+  } finally {
+    inFlight = false;
+  }
+}
+
 export function useActiveRideSync(enabled: boolean) {
-  const setRide = useRideStore((s) => s.setRide);
-  const patchRide = useRideStore((s) => s.patchRide);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
 
-    const pull = async () => {
-      const store = useRideStore.getState();
-      const local = store.ride;
-      try {
-        if (local && !TERMINAL.includes(local.status)) {
-          // We have a live ride - fetch that exact one so we still see the
-          // COMPLETED / CANCELLED transition (which /active hides).
-          const fresh = await ridesApi.get(local.id);
-          patchRide(fresh);
-        } else if (!local || TERMINAL.includes(local.status)) {
-          const active = await ridesApi.active();
-          if (active && !TERMINAL.includes(active.status)) setRide(active);
-        }
-      } catch {
-        /* offline - keep what we have */
-      }
-    };
-
-    pull();
-    const onState = AppState.addEventListener('change', (s) => { if (s === 'active') pull(); });
+    pullActiveRide();
+    const onState = AppState.addEventListener('change', (s) => { if (s === 'active') pullActiveRide(); });
 
     timer.current = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
       const s = useRideStore.getState().ride;
-      if (s && !TERMINAL.includes(s.status)) pull();
+      if (s && !TERMINAL.includes(s.status)) pullActiveRide();
     }, 5000);
 
     return () => {
       onState.remove();
       if (timer.current) clearInterval(timer.current);
     };
-  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled]);
 }

@@ -31,10 +31,32 @@ function toLL(p: { lat: number; lng: number }) {
   return { latitude: p.lat, longitude: p.lng };
 }
 
+type Pt = { latitude: number; longitude: number };
+
+/** Metres from `p` to the nearest point of the polyline `path` (equirectangular, fine at city scale). */
+export function distanceToPath(p: Pt, path: Pt[]): number {
+  if (path.length === 0) return Infinity;
+  if (path.length === 1) return getDistance(p, path[0]);
+  const k = Math.cos((p.latitude * Math.PI) / 180);
+  const R = 6371000;
+  let best = Infinity;
+  for (let i = 0; i < path.length - 1; i++) {
+    const ax = (path[i].longitude - p.longitude) * k, ay = path[i].latitude - p.latitude;
+    const bx = (path[i + 1].longitude - p.longitude) * k, by = path[i + 1].latitude - p.latitude;
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const d = Math.hypot(ax + t * dx, ay + t * dy) * (Math.PI / 180) * R;
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 export function computeTbt(
   steps: RouteStep[],
-  pos: { latitude: number; longitude: number } | null,
+  pos: { latitude: number; longitude: number; accuracy?: number | null } | null,
   prevIndex: number,
+  path: Pt[] = [],
 ): TbtState {
   if (!steps.length || !pos) {
     return {
@@ -75,13 +97,13 @@ export function computeTbt(
     durationRemaining -= step.duration_seconds * (1 - frac);
   }
 
-  // Off-route: distance from the nearest step endpoint line. Cheap proxy -
-  // min distance to any step start/end vertex.
-  let minVertex = Infinity;
-  for (const s of steps) {
-    minVertex = Math.min(minVertex, getDistance(pos, toLL(s.start)), getDistance(pos, toLL(s.end)));
-  }
-  const isOffRoute = minVertex > OFF_ROUTE_METERS;
+  // Off-route: distance to the route LINE (the decoded polyline), not to step endpoints - the old
+  // endpoint check flagged any driver in the middle of a step longer than ~110 m. A fix too inaccurate
+  // to tell (urban canyon, tunnel) never triggers a re-route. Without a polyline, fall back to the
+  // straight segments between step endpoints.
+  const line: Pt[] = path.length > 1 ? path : steps.flatMap((s) => [toLL(s.start), toLL(s.end)]);
+  const accuracy = pos.accuracy ?? 0;
+  const isOffRoute = accuracy <= OFF_ROUTE_METERS && distanceToPath(pos, line) > OFF_ROUTE_METERS + accuracy / 2;
 
   const bearing = maneuverPoint
     ? getRhumbLineBearing(pos, maneuverPoint)

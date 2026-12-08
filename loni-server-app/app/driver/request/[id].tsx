@@ -7,7 +7,8 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { HelixaText } from '../../../components/HelixaText';
 import { CalText } from '../../../components/CalText';
-import { useRideStore } from '../../../store/rideStore';
+import { offerSecondsLeft, useRideStore } from '../../../store/rideStore';
+import { ridesApi } from '../../../api/rides';
 import { acceptRideDirect, declineRideDirect } from '../../../lib/rideEvents';
 
 const PINK = '#D62D88';
@@ -24,7 +25,10 @@ export default function RideRequestSheet() {
 
   const offer = useRideStore((s) => s.offers.find((o) => o.ride_id === rideId));
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(offer?.expires_in_seconds ?? 30);
+  const [now, setNow] = useState(() => Date.now());
+  // Opened from a notification with an empty store (app was in the background / killed): ask the
+  // server for this driver's open offers before deciding the request is gone.
+  const [checking, setChecking] = useState(!offer);
 
   const closed = useRef(false);
   const closeOnce = () => {
@@ -33,16 +37,34 @@ export default function RideRequestSheet() {
     router.back();
   };
 
-  // Countdown; auto-close when it runs out or the offer is pulled (ride_taken).
   useEffect(() => {
-    const t = setInterval(() => setSecondsLeft((v) => Math.max(0, v - 1)), 1000);
+    if (offer) { setChecking(false); return; }
+    let cancelled = false;
+    ridesApi.available()
+      .then((r) => {
+        const found = r.offers.find((o) => o.ride_id === rideId);
+        if (found && !cancelled) useRideStore.getState().upsertOffer(found);
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Countdown to the server's deadline (not from when this screen opened): a late push can never
+  // show a fresh timer for a dead offer. Auto-close when it runs out or the offer is pulled.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  const secondsLeft = offer ? offerSecondsLeft(offer, now) : 0;
   useEffect(() => {
-    if (!offer && !busy) closeOnce();
-  }, [offer, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!checking && !offer && !busy) closeOnce();
+  }, [offer, busy, checking]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (secondsLeft <= 0 && !busy) closeOnce();
+    if (offer && secondsLeft <= 0 && !busy) {
+      useRideStore.getState().removeOffer(rideId);
+      closeOnce();
+    }
   }, [secondsLeft, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const routeCoords = useMemo(() => {
@@ -68,16 +90,24 @@ export default function RideRequestSheet() {
     try {
       await acceptRideDirect(rideId);
       router.replace(`/driver/overview/${rideId}` as any);
-    } catch (e: any) {
+    } catch (e) {
+      // 409/404: the offer is already removed from the store, which closes this sheet.
       closed.current = false;
       setBusy(null);
-      Alert.alert('Could not accept', e?.message || 'This request may have been taken or cancelled.');
+      const msg = e instanceof Error && e.message ? e.message : 'This request may have been taken or cancelled.';
+      Alert.alert('Could not accept', msg);
     }
   };
 
   const onDecline = async () => {
     setBusy('decline');
-    try { await declineRideDirect(rideId); } finally { closeOnce(); }
+    try {
+      await declineRideDirect(rideId);
+      closeOnce();
+    } catch {
+      setBusy(null);
+      Alert.alert('Could not decline', 'Check your connection. The request will expire on its own if you leave it.');
+    }
   };
 
   return (
@@ -137,7 +167,7 @@ export default function RideRequestSheet() {
           </CalText>
 
           <View style={styles.metaRow}>
-            <View style={styles.meta}><Feather name="navigation" size={14} color="#6B7280" /><HelixaText style={styles.metaText}>{km(offer.distance_meters)} away</HelixaText></View>
+            <View style={styles.meta}><Feather name="navigation" size={14} color="#6B7280" /><HelixaText style={styles.metaText}>{km(offer.distance_meters)} away{offer.pickup_eta_seconds != null ? ` · ~${mins(offer.pickup_eta_seconds)}` : ''}</HelixaText></View>
             <View style={styles.meta}><Feather name="map" size={14} color="#6B7280" /><HelixaText style={styles.metaText}>{km(offer.trip_distance_meters)} trip</HelixaText></View>
             <View style={styles.meta}><Feather name="clock" size={14} color="#6B7280" /><HelixaText style={styles.metaText}>{mins(offer.trip_duration_seconds)}</HelixaText></View>
           </View>

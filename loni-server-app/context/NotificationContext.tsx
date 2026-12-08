@@ -259,6 +259,10 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       const data = initial.notification.data as any;
       if (data?.type === 'incoming_call') {
         require('../lib/callSync').ringIfStillRinging(data);
+      } else if (data?.type === 'ride_request' && data.ride_id) {
+        // Cold start from a ride-request notification: open the request (the sheet fetches the
+        // offer from the server and closes itself if it has already gone).
+        openRideRequest(Number(data.ride_id));
       }
     });
   }, []);

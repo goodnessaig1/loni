@@ -113,6 +113,8 @@ export async function connectCallSocket(): Promise<void> {
     // Anything that happened to a live call while we were disconnected.
     require('../lib/callSync').reconcileCall();
     require('../lib/partnerSync').resyncPartners();
+    // Ride events missed while disconnected (accepted, arrived, cancelled...): ask the server.
+    require('../hooks/useRides').pullActiveRide();
     topics.forEach((topic) => sendFrame({ type: 'subscribe', topic }));
     if (pingInterval) clearInterval(pingInterval);
     pingInterval = setInterval(() => {

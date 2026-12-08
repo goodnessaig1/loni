@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Linking,
   View,
   Pressable,
   StyleSheet,
@@ -7,6 +8,7 @@ import {
   Platform
 } from 'react-native';
 import { router } from 'expo-router';
+import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { CalText } from '../../components/CalText';
@@ -35,7 +37,10 @@ import {
  * unrelated to voice calling and are left as they were.
  */
 export default function PermissionsScreen() {
-  const [locationGranted, setLocationGranted] = useState(false);
+  // Real OS permission (this used to be a button that only changed its own label, so the first
+  // location prompt appeared in the middle of an emergency request).
+  const [locationStatus, setLocationStatus] = useState<'undetermined' | 'granted' | 'denied' | 'blocked'>('undetermined');
+  const locationGranted = locationStatus === 'granted';
   const [notificationStatus, setNotificationStatus] = useState<PermissionStatus>('undetermined');
   const [micStatus, setMicStatus] = useState<PermissionStatus>('undetermined');
   const [contactsGranted, setContactsGranted] = useState(false);
@@ -46,9 +51,25 @@ export default function PermissionsScreen() {
     // current status instead of always starting from "not granted".
     getNotificationPermissionStatus().then(setNotificationStatus);
     getMicrophonePermissionStatus().then(setMicStatus);
+    Location.getForegroundPermissionsAsync()
+      .then((p) => { if (p.status === 'granted') setLocationStatus('granted'); })
+      .catch(() => {});
   }, []);
 
-  const canContinue = locationGranted && notificationStatus === 'granted' && micStatus === 'granted';
+  async function handleGrantLocation() {
+    if (locationStatus === 'blocked') {
+      Linking.openSettings().catch(() => {});
+      return;
+    }
+    try {
+      const p = await Location.requestForegroundPermissionsAsync();
+      setLocationStatus(p.status === 'granted' ? 'granted' : p.canAskAgain ? 'denied' : 'blocked');
+    } catch {
+      setLocationStatus('denied');
+    }
+  }
+
+  const canContinue = locationStatus !== 'undetermined' && notificationStatus === 'granted' && micStatus === 'granted';
 
   async function handleGrantNotifications() {
     if (notificationStatus === 'blocked') {
@@ -179,7 +200,7 @@ export default function PermissionsScreen() {
 
             <Pressable
               style={[styles.grantButton, locationGranted && styles.grantedButton]}
-              onPress={() => setLocationGranted(true)}
+              onPress={handleGrantLocation}
             >
               {locationGranted ? (
                 <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
@@ -187,7 +208,9 @@ export default function PermissionsScreen() {
                   <Feather name="check" size={16} color="#D62D88" />
                 </View>
               ) : (
-                <HelixaText style={styles.grantText}>Grant Permission</HelixaText>
+                <HelixaText style={styles.grantText}>
+                  {locationStatus === 'blocked' ? 'Open Settings' : locationStatus === 'denied' ? 'Try Again' : 'Grant Permission'}
+                </HelixaText>
               )}
             </Pressable>
           </View>

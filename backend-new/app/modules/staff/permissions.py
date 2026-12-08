@@ -28,6 +28,7 @@ CATALOGUE: List[Permission] = [
     Permission("aptitude.manage", "Drivers", "Manage aptitude test", "Edit the driver aptitude question bank."),
     Permission("kyc.review", "Verification", "Review KYC", "Open identity and credential documents."),
     Permission("rides.view", "Operations", "View rides", "See emergency rides, live and past."),
+    Permission("dispatch.manage", "Operations", "Manage dispatch", "Edit service regions, search radius and driver areas."),
     Permission("calls.view", "Operations", "View nurse calls", "See nurse call history and ratings."),
     Permission("payments.view", "Finance", "View payments", "See payments, payouts and subscriptions."),
     Permission("payments.manage", "Finance", "Manage payouts", "Retry or adjust payouts."),
@@ -53,7 +54,7 @@ DEFAULT_ROLES = {
     "Operations Manager": (
         "Runs day-to-day operations: approvals, rides, calls and support.",
         ["dashboard.view", "users.view", "users.manage", "nurses.view", "nurses.manage", "drivers.view",
-         "drivers.manage", "kyc.review", "rides.view", "calls.view", "community.moderate", "support.manage",
+         "drivers.manage", "kyc.review", "rides.view", "dispatch.manage", "calls.view", "community.moderate", "support.manage",
          "analytics.view", "staff.view"],
     ),
     "Verification Officer": (

@@ -61,16 +61,6 @@ export default function TripOverview() {
 
   const start = () => router.replace(`/driver/trip/${rideId}` as any);
 
-  if (!ride || (!route && !failed)) {
-    return (
-      <SafeAreaView style={[styles.container, styles.center]}>
-        <ActivityIndicator color={PINK} size="large" />
-        <CalText style={styles.connecting}>Connecting Route</CalText>
-        <HelixaText style={styles.muted}>Loading transport details…</HelixaText>
-      </SafeAreaView>
-    );
-  }
-
   if (failed && !ride) {
     return (
       <SafeAreaView style={[styles.container, styles.center]}>
@@ -78,6 +68,16 @@ export default function TripOverview() {
         <Pressable style={styles.button} onPress={() => router.replace('/(driver)' as any)}>
           <HelixaText weight="bold" style={styles.buttonText}>Back to Dashboard</HelixaText>
         </Pressable>
+      </SafeAreaView>
+    );
+  }
+
+  if (!ride || (!route && !failed)) {
+    return (
+      <SafeAreaView style={[styles.container, styles.center]}>
+        <ActivityIndicator color={PINK} size="large" />
+        <CalText style={styles.connecting}>Connecting Route</CalText>
+        <HelixaText style={styles.muted}>Loading transport details…</HelixaText>
       </SafeAreaView>
     );
   }

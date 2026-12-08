@@ -1,5 +1,6 @@
 """Driver <-> mother: the ride never gets stuck, and both sides always hear what happened."""
 import pytest
+from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -47,7 +48,8 @@ def driver(make_user, session_factory):
             row.user_type = UserTypeEnum.driver
             row.account_status = AccountStatusEnum.active
             row.is_online = True
-            s.add(DriverProfile(user_id=u.id, is_available=True, current_lat=lat, current_lng=lng))
+            s.add(DriverProfile(user_id=u.id, is_available=True, current_lat=lat, current_lng=lng,
+                              location_updated_at=datetime.now(timezone.utc)))
             await s.commit()
         return u
     return _make
@@ -71,7 +73,8 @@ async def status(session_factory, ride_id):
 
 
 async def test_ignored_offers_expire_and_she_is_told_no_driver(as_user, mum, driver, session_factory, heard, monkeypatch):
-    monkeypatch.setattr(settings, "RIDE_OFFER_TIMEOUT_SECONDS", 0)
+    monkeypatch.setattr(settings, "RIDE_OFFER_TTL_SECONDS", 0)
+    monkeypatch.setattr(settings, "RIDE_STAGE_SECONDS", 0)
     d = await driver("David")
     ride = await request(as_user, mum)
     assert told(heard, "ride_request") == {d.id}
@@ -113,7 +116,7 @@ async def test_a_driver_who_backs_out_hands_her_to_another_driver(as_user, mum, 
     async with session_factory() as s:
         prof = (await s.execute(select(DriverProfile).where(DriverProfile.user_id == a.id))).scalar_one()
         assert prof.active_ride_id is None and prof.is_available
-    # B (outside the first 8 km search) is offered it now; A is not offered it again
+    # B (~9 km away, past the first stages) is offered it now; A is not offered it again
     assert told(heard, "ride_request") == {b.id}
     assert (await (await as_user(b)).post(f"/api/v1/rides/{ride['id']}/accept")).status_code == 200
     assert await status(session_factory, ride["id"]) == RideStatusEnum.DRIVER_ASSIGNED

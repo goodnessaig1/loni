@@ -20,6 +20,8 @@ export interface Hospital {
   distance_meters?: number | null;
 }
 
+export type RouteLeg = 'pickup' | 'dropoff';
+
 export const ridesApi = {
   quote: async (body: {
     pickup: LatLng;
@@ -35,6 +37,18 @@ export const ridesApi = {
     return res.data?.data?.hospitals ?? [];
   },
 
+  /** Pickup search: Google Places text search near (lat, lng). Empty when the server has no Maps key. */
+  places: async (q: string, lat: number, lng: number, signal?: AbortSignal): Promise<Hospital[]> => {
+    const res = await apiClient.get('/rides/places', { params: { q, lat, lng }, signal });
+    return res.data?.data?.places ?? [];
+  },
+
+  /** Road route for one leg of a live ride: 'pickup' = driver → her, 'dropoff' = her → hospital. */
+  route: async (rideId: number, leg: RouteLeg): Promise<RouteInfo | null> => {
+    const res = await apiClient.get(`/rides/${rideId}/route`, { params: { leg } });
+    return res.data?.data?.route ?? null;
+  },
+
   request: async (body: {
     pickup: LatLng;
     pickup_address?: string;
@@ -43,7 +57,8 @@ export const ridesApi = {
     dropoff_place_id?: string;
     nearest_hospital?: boolean;
     notify_contacts?: boolean;
-  }): Promise<Ride> => (await apiClient.post('/rides/request', body)).data,
+  }, idempotencyKey?: string): Promise<Ride> =>
+    (await apiClient.post('/rides/request', body, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data,
 
   get: async (rideId: number): Promise<Ride> => (await apiClient.get(`/rides/${rideId}`)).data,
   active: async (): Promise<Ride | null> => (await apiClient.get('/rides/active')).data ?? null,

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, Pressable, ActivityIndicator, Image } from 'react-native';
+import { View, ScrollView, StyleSheet, Pressable, ActivityIndicator, Image, Alert, Linking } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -14,7 +15,7 @@ import { apiClient } from '../../api/client';
 import { ridesApi } from '../../api/rides';
 import { useAvailableRides, useDriverStats, useRideHistory } from '../../hooks/useRides';
 import { useRideStore } from '../../store/rideStore';
-import { startForegroundLocation, stopDriverLocation } from '../../lib/driverLocation';
+import { locationBlocker } from '../../lib/driverLocation';
 import { PressableScale, Reveal, RevealList } from '../../components/motion';
 
 const PINK = '#D62D88';
@@ -50,9 +51,11 @@ export default function DriverDashboard() {
   const setRide = useRideStore((s) => s.setRide);
 
   // Seed online state from the server the first time stats land.
+  const tripLive = !!activeRide && ['DRIVER_ASSIGNED', 'DRIVER_EN_ROUTE', 'DRIVER_ARRIVED', 'IN_PROGRESS'].includes(activeRide.status);
   useEffect(() => {
-    if (stats.data) setIsOnline(!!stats.data.is_online && !!stats.data.is_available);
-  }, [stats.data]);
+    // On a trip the server marks her "not available" (no new offers) but she is still online.
+    if (stats.data) setIsOnline(!!stats.data.is_online && (!!stats.data.is_available || tripLive));
+  }, [stats.data, tripLive]);
 
   // Keep the store's offer list in sync with the polled list.
   useEffect(() => {
@@ -81,23 +84,45 @@ export default function DriverDashboard() {
     [offers],
   );
 
+  const onTrip = tripLive;
+
+  // Going online/offline. Location itself is owned by DriverRuntime (it follows the server's
+  // is_online/is_available); this only checks the phone CAN share location before promising rides,
+  // and keeps the two server flags in step even if one call fails.
   const handleToggle = async (next: boolean) => {
+    if (onTrip) {
+      Toast.show({ type: 'info', text1: "You're on a trip", text2: 'Finish or cancel it before going offline.' });
+      return;
+    }
+    if (next) {
+      const blocker = await locationBlocker(false);
+      if (blocker) {
+        Alert.alert(
+          blocker === 'services_off' ? 'Turn on location' : 'Location is needed',
+          blocker === 'services_off'
+            ? 'Rides are only offered to drivers whose location is on. Turn on Location in your phone settings, then go online.'
+            : 'LONI only sends you emergency rides near where you are. Allow location access to go online.',
+          [{ text: 'Not now', style: 'cancel' }, { text: 'Open Settings', onPress: () => { Linking.openSettings().catch(() => {}); } }],
+        );
+        return;
+      }
+    }
     setIsOnline(next);
     setToggling(true);
+    let onlineDone = false;
     try {
       await apiClient.patch('/users/online-status', { is_online: next });
+      onlineDone = true;
       await ridesApi.setAvailability(next);
-      stats.refetch();
-      if (next) {
-        startForegroundLocation();
-        available.refetch();
-      } else {
-        stopDriverLocation();
-        setOffers([]);
-      }
+      if (next) available.refetch();
+      else setOffers([]);
     } catch (e) {
-      setIsOnline(!next); // revert
+      setIsOnline(!next);
+      // Undo the half that succeeded so the server never thinks she's online while the app says offline.
+      if (onlineDone) apiClient.patch('/users/online-status', { is_online: !next }).catch(() => {});
+      Toast.show({ type: 'error', text1: next ? "Couldn't go online" : "Couldn't go offline", text2: 'Check your connection and try again.' });
     } finally {
+      stats.refetch();
       setToggling(false);
     }
   };
