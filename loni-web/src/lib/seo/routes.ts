@@ -22,6 +22,8 @@ export interface SeoRoute {
   schemaType: 'WebPage' | 'AboutPage';
   /** Social-card headline (kept short so it fits the generated image). */
   ogHeadline: string;
+  /** Switched off for now: the page 404s and is left out of the sitemap and menus. */
+  hidden?: boolean;
 }
 
 export const ROUTES = {
@@ -103,6 +105,8 @@ export const ROUTES = {
     priority: 0.7,
     schemaType: 'WebPage',
     ogHeadline: 'Help a mother get where she needs to be',
+    // Drivers are paused for now; flip this to bring the page back.
+    hidden: true,
   },
   privacy: {
     path: '/privacy',

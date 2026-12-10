@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 import { TagBadge } from '../ui/TagBadge';
 
 export interface Detail {
@@ -80,7 +80,7 @@ function Heading({
       whileInView="show"
       viewport={{ once: false, amount: 0.6 }}
       variants={{ hide: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.9 } } }}
-      className={`font-medium tracking-[-0.02em] text-black ${className}`}
+      className={`font-dm font-medium text-black ${className}`}
       style={style}
     >
       {lines.map((line, i) => (
@@ -155,7 +155,7 @@ function DetailList({
             aria-hidden="true"
           />
           <h3
-            className={`text-[1.1rem] font-medium leading-snug transition-colors duration-500 group-hover:text-brand lg:absolute lg:left-[3.667em] lg:text-[1.2em] lg:leading-[1.3] ${
+            className={`font-dm text-[1.1rem] font-medium leading-snug transition-colors duration-500 group-hover:text-brand lg:absolute lg:left-[3.667em] lg:text-[1.2em] lg:leading-[1.3] ${
               item.text ? 'lg:top-[1.75em]' : 'lg:top-[calc(50%-0.65em)]'
             }`}
           >

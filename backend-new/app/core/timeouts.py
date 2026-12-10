@@ -22,8 +22,7 @@ from app.modules.calls.models import Call, CallStatusEnum, LiveKitWebhookEvent
 from app.modules.calls.services import call_service
 from app.modules.calls.services.call_service import CallService
 from app.modules.calls.services.livekit_service import LiveKitService
-from app.modules.rides.models import Ride, RideOffer, RideOfferStatusEnum, RideStatusEnum
-from app.modules.rides.services import ride_service
+from app.modules.rides.models import Ride, RideStatusEnum
 from app.modules.rides.services.ride_service import RideService
 
 logger = logging.getLogger("timeouts")
@@ -133,35 +132,25 @@ async def sweep_once(session_factory=AsyncSessionLocal) -> dict:
             LiveKitWebhookEvent.received_at < _cut(db, WEBHOOK_LEDGER_KEEP_SECONDS)))
         await db.commit()
 
-        # 4. Rides still searching. `updated_at` is when the search (re)started (request, or a driver
-        #    backing out). Past every dispatch round: give up and tell her. Otherwise, if nobody is
-        #    left to wait on, expire stale offers and look wider - what the lost watchdog would do.
-        window = settings.RIDE_OFFER_TIMEOUT_SECONDS * RideService.DISPATCH_ROUNDS + GRACE
-        rides = (await db.execute(select(Ride).where(
+        # 4. Rides still searching whose stage timer is overdue (the in-process watchdog died with a
+        #    restart/deploy). `advance_search` is the same step the watchdog runs: expire late offers,
+        #    widen the radius, or tell her no driver could be found once the search deadline passes.
+        rides = (await db.execute(select(Ride.id).where(
             Ride.status == RideStatusEnum.SEARCHING,
-            Ride.updated_at < _cut(db, settings.RIDE_OFFER_TIMEOUT_SECONDS + GRACE),
+            Ride.updated_at < _cut(db, settings.RIDE_STAGE_SECONDS + GRACE),
         ))).scalars().all()
-        overdue_cut = _cut(db, window)
-        for ride in rides:
-            ride = (await db.execute(select(Ride).where(Ride.id == ride.id).with_for_update())).scalar_one_or_none()
+        for rid in rides:
+            ride = (await db.execute(select(Ride).where(Ride.id == rid).with_for_update())).scalar_one_or_none()
             if not ride or ride.status != RideStatusEnum.SEARCHING:
                 await db.commit()
                 continue
-            updated = ride.updated_at.replace(tzinfo=None) if overdue_cut.tzinfo is None else (
-                ride.updated_at if ride.updated_at.tzinfo else ride.updated_at.replace(tzinfo=timezone.utc))
-            if updated < overdue_cut:
-                await RideService._mark_no_drivers(db, ride.id)
-                done["rides_no_drivers"] += 1
-                continue
-            stale = datetime.now(timezone.utc) - timedelta(seconds=settings.RIDE_OFFER_TIMEOUT_SECONDS)
-            await RideService._withdraw_offers(db, ride, "ride_taken", older_than=stale)
+            stage_before = ride.dispatch_stage
+            await RideService.advance_search(db, ride, reason="sweeper")
             await db.commit()
-            if await RideService._pending_offers(db, ride.id) == 0:
-                if await RideService._dispatch(db, ride, settings.RIDE_SEARCH_RADIUS_MAX_KM) == 0:
-                    await RideService._mark_no_drivers(db, ride.id)
-                    done["rides_no_drivers"] += 1
-                else:
-                    done["rides_redispatched"] += 1
+            if ride.status == RideStatusEnum.NO_DRIVERS:
+                done["rides_no_drivers"] += 1
+            elif ride.dispatch_stage != stage_before:
+                done["rides_redispatched"] += 1
     return done
 
 

@@ -15,7 +15,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select, or_, and_, desc, func
+from sqlalchemy import select, or_, desc, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -30,10 +30,11 @@ from app.modules.users.models import (
 from app.utils.user_enrichment import enrich_user_data
 from app.modules.rides.models import (
     Ride, RideEvent, RideOffer, RideStatusEnum, RideOfferStatusEnum,
-    ACTIVE_STATUSES, TERMINAL_STATUSES,
+    ACTIVE_STATUSES, TERMINAL_STATUSES, InvalidTransition, assert_transition,
 )
+from app.modules.rides.services import dispatch, regions
 from app.modules.rides.schemas import (
-    LatLng, RiderInfo, DriverInfo, RouteInfo,
+    RiderInfo, DriverInfo, RouteInfo,
 )
 from app.modules.rides.services import maps_service
 from app.modules.rides.services.fare import estimate_fare, haversine_meters
@@ -55,6 +56,26 @@ async def _emit(user_id: str, event_type: str, title: str, body: str, data: dict
     asyncio.create_task(
         NotificationService.notify_user(user_id, title, body, {"type": event_type, **data})
     )
+
+
+def _aware(dt: Optional[datetime]) -> Optional[datetime]:
+    """DB timestamps as aware UTC (SQLite hands them back naive)."""
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+async def _const(v):
+    return v
+
+
+async def _within(coro, seconds: float, default):
+    """`coro`'s result, or `default` if it takes longer than `seconds` (it is cancelled)."""
+    try:
+        return await asyncio.wait_for(coro, seconds)
+    except asyncio.TimeoutError:
+        logger.warning("external lookup over %.1fs budget; using fallback", seconds)
+        return default
 
 
 # (rider_id, needs_location) -> (expires_at, contacts); see _fanout_to_contacts.
@@ -174,6 +195,9 @@ def _ride_payload(ride: Ride, *, rider: Optional[User] = None,
         "id": ride.id,
         "ride_id": str(ride.id),  # calls-module clients expect a string id key
         "status": ride.status.value,
+        # Goes up on every status change: clients ignore an event older than what they already have.
+        "version": ride.version,
+        "server_time": datetime.now(timezone.utc).isoformat(),
         "rider_id": ride.rider_id,
         "driver_id": ride.driver_id,
         "pickup": {"lat": ride.pickup_lat, "lng": ride.pickup_lng},
@@ -284,28 +308,57 @@ class RideService:
 
     # ---- request + dispatch -------------------------------------------
     @staticmethod
-    async def request_ride(db: AsyncSession, rider_id: str, body) -> Ride:
-        rider = await _load_user(db, rider_id)
+    async def request_ride(db: AsyncSession, rider_id: str, body, idempotency_key: Optional[str] = None) -> Ride:
+        if not regions.valid_coordinate(body.pickup.lat, body.pickup.lng):
+            raise HTTPException(status_code=422, detail="We couldn't read your location. Turn on location and try again.")
+        # Serialise this mother's requests (row lock on her user row): two taps / a retry on a slow
+        # network can't both pass the "no active ride" check and create two rides.
+        rider = (await db.execute(
+            select(User).options(selectinload(User.driver_profile), selectinload(User.nurse_profile))
+            .where(User.id == rider_id).with_for_update()
+        )).scalar_one_or_none()
         if not rider:
             raise HTTPException(status_code=404, detail="Rider not found")
 
+        if idempotency_key:
+            same = (await db.execute(select(Ride).where(
+                Ride.rider_id == rider_id, Ride.idempotency_key == idempotency_key,
+            ))).scalar_one_or_none()
+            if same:
+                rid = same.id
+                await db.rollback()
+                logger.info("ride=%s request replayed (idempotency key)", rid)
+                return await db.get(Ride, rid)
+
         # One active ride per mother at a time.
-        existing = await db.execute(
-            select(Ride).where(
-                Ride.rider_id == rider_id,
-                Ride.status.notin_(list(TERMINAL_STATUSES)),
-            )
-        )
-        if existing.scalars().first():
+        existing = (await db.execute(
+            select(Ride).where(Ride.rider_id == rider_id, Ride.status.notin_(list(TERMINAL_STATUSES)))
+        )).scalars().first()
+        if existing:
+            await db.rollback()
             raise HTTPException(status_code=409, detail="You already have an active ride request")
 
-        d_lat, d_lng, d_addr, d_name, d_place = await RideService.resolve_dropoff(body)
-        pickup_addr = body.pickup_address or await maps_service.reverse_geocode(
-            body.pickup.lat, body.pickup.lng
-        )
-        route = await maps_service.get_directions(body.pickup.lat, body.pickup.lng, d_lat, d_lng)
+        region = await regions.resolve(db, body.pickup.lat, body.pickup.lng)
+        if region is None and settings.RIDE_OUTSIDE_REGION_POLICY == "deny":
+            await db.rollback()
+            raise HTTPException(status_code=422, detail="LONI rides aren't available in your area yet. Please call 112 in an emergency.")
+
+        # Google lookups gate dispatch, so they run in parallel and under a hard budget: a slow
+        # Google answer falls back to a straight-line estimate rather than delaying her driver.
+        # (The app normally sends the quote's hospital and address, so most requests skip both, and
+        # the quote already warmed the directions cache.)
+        dropoff_t = RideService.resolve_dropoff(body)
+        addr_t = (_const(body.pickup_address) if body.pickup_address
+                  else _within(maps_service.reverse_geocode(body.pickup.lat, body.pickup.lng), 3.0, None))
+        (d_lat, d_lng, d_addr, d_name, d_place), pickup_addr = await asyncio.gather(dropoff_t, addr_t)
+        if not regions.valid_coordinate(d_lat, d_lng):
+            await db.rollback()
+            raise HTTPException(status_code=422, detail="That destination isn't a valid location")
+        route = await _within(maps_service.get_directions(body.pickup.lat, body.pickup.lng, d_lat, d_lng), 4.0,
+                              None) or maps_service._fallback_route(body.pickup.lat, body.pickup.lng, d_lat, d_lng)
         fare = estimate_fare(route.distance_meters, route.duration_seconds)
 
+        now = datetime.now(timezone.utc)
         ride = Ride(
             rider_id=rider_id,
             status=RideStatusEnum.SEARCHING,
@@ -322,17 +375,26 @@ class RideService:
             route_polyline=route.polyline,
             fare_estimate=fare,
             notify_contacts=bool(body.notify_contacts),
+            region_id=region.id if region else None,
+            dispatch_stage=0,
+            search_started_at=now,
+            stage_started_at=now,
+            version=1,
+            idempotency_key=idempotency_key,
         )
         db.add(ride)
         await db.flush()
-        db.add(RideEvent(ride_id=ride.id, event_type="RideRequested", payload={"fare_estimate": fare}))
+        db.add(RideEvent(ride_id=ride.id, event_type="RideRequested",
+                         payload={"fare_estimate": fare, "region_id": ride.region_id}))
         await db.commit()
         await db.refresh(ride)
+        logger.info("ride=%s requested region=%s", ride.id, ride.region_id or "-")
 
-        offered = await RideService._dispatch(db, ride, settings.RIDE_SEARCH_RADIUS_KM)
-        if offered == 0:
-            await RideService._mark_no_drivers(db, ride.id)
-        else:
+        # Lock again for the first dispatch (same code path as every later stage).
+        ride = (await db.execute(select(Ride).where(Ride.id == ride.id).with_for_update())).scalar_one()
+        await RideService.advance_search(db, ride, reason="requested")
+        await db.commit()
+        if ride.status == RideStatusEnum.SEARCHING:
             asyncio.create_task(RideService._offer_timeout_watchdog(ride.id))
 
         if ride.notify_contacts:
@@ -342,96 +404,72 @@ class RideService:
         return ride
 
     @staticmethod
-    async def _candidate_drivers(db: AsyncSession, ride: Ride, radius_km: float,
-                                 exclude: set[str]) -> list[tuple[User, DriverProfile, Optional[int]]]:
-        # Only drivers inside a lat/lng box around the pickup are loaded (index-friendly), not every
-        # online driver in the country; exact distance is then computed for those few.
-        import math
-        box_km = settings.RIDE_SEARCH_RADIUS_MAX_KM
-        dlat = box_km / 111.0
-        dlng = box_km / (111.0 * max(math.cos(math.radians(ride.pickup_lat)), 0.01))
-        near = and_(
-            DriverProfile.current_lat.between(ride.pickup_lat - dlat, ride.pickup_lat + dlat),
-            DriverProfile.current_lng.between(ride.pickup_lng - dlng, ride.pickup_lng + dlng),
-        )
-        where_loc = [] if settings.RIDE_DISPATCH_ANYWHERE else [or_(DriverProfile.current_lat.is_(None), near)]
-        res = await db.execute(
-            select(User, DriverProfile)
-            .join(DriverProfile, DriverProfile.user_id == User.id)
-            .where(
-                User.user_type == UserTypeEnum.driver,
-                User.account_status == "active",
-                User.is_online.is_(True),
-                DriverProfile.is_available.is_(True),
-                DriverProfile.active_ride_id.is_(None),
-                *where_loc,
-            )
-        )
-        eligible: list[tuple[User, DriverProfile, Optional[int]]] = []
-        within: list[tuple[User, DriverProfile, Optional[int]]] = []
-        for user, profile in res.all():
-            if user.id in exclude:
-                continue
-            if profile.current_lat is None or profile.current_lng is None:
-                # Online but no GPS fix yet - offer anyway, can't rank by distance.
-                eligible.append((user, profile, None))
-                within.append((user, profile, None))
-                continue
-            dist = haversine_meters(
-                ride.pickup_lat, ride.pickup_lng, profile.current_lat, profile.current_lng
-            )
-            eligible.append((user, profile, dist))
-            if dist <= radius_km * 1000:
-                within.append((user, profile, dist))
-
-        # Prefer drivers inside the radius; but if none qualify (common in
-        # dev when emulators default to far-apart locations, and a valid
-        # "nobody nearby but here's the closest" case in prod), fall back to
-        # every eligible driver, nearest first. NO_DRIVERS then means there
-        # is genuinely nobody online.
-        chosen = within if within else eligible
-        chosen.sort(key=lambda t: (t[2] is None, t[2] or 0))
-        return chosen[: settings.RIDE_MAX_OFFERS_PER_ROUND]
+    def _bump(ride: Ride, new: RideStatusEnum) -> None:
+        """The only way a ride's status changes: checks the transition table and bumps `version`."""
+        try:
+            assert_transition(ride.status, new)
+        except InvalidTransition:
+            raise HTTPException(status_code=409, detail=f"This ride is {ride.status.value.replace('_', ' ').lower()}; that can't be done now")
+        ride.status = new
+        ride.version = (ride.version or 0) + 1
 
     @staticmethod
-    async def _dispatch(db: AsyncSession, ride: Ride, radius_km: float) -> int:
-        """Create a RideOffer per nearby driver and emit `ride_request` to each.
-        Returns the number of drivers offered this round."""
+    async def _region_of(db: AsyncSession, ride: Ride) -> Optional[regions.RegionView]:
+        return await regions.by_id(db, ride.region_id)
+
+    @staticmethod
+    async def _dispatch(db: AsyncSession, ride: Ride, region: Optional[regions.RegionView], stage: int) -> int:
+        """Offer the ride to new eligible drivers within stage `stage`'s radius. Caller holds the ride
+        lock and commits. Returns how many drivers were offered."""
+        stages = regions.stages_for(region)
+        radius = stages[min(stage, len(stages) - 1)]
         already = await db.execute(select(RideOffer.driver_id).where(RideOffer.ride_id == ride.id))
-        exclude = {r for r in already.scalars().all()}
-
-        online_total = (await db.execute(
-            select(func.count(User.id))
-            .join(DriverProfile, DriverProfile.user_id == User.id)
-            .where(
-                User.user_type == UserTypeEnum.driver,
-                User.is_online.is_(True),
-                DriverProfile.is_available.is_(True),
-                DriverProfile.active_ride_id.is_(None),
+        exclude = set(already.scalars().all())
+        limit = settings.RIDE_MAX_OFFERS_PER_ROUND
+        # Fetch a few more than we offer: when there are more drivers in range than offers, the
+        # nearest by ROAD (traffic-aware, Routes API) win, not the nearest as the crow flies - across
+        # a lagoon or a highway those differ a lot. When everyone in range gets the offer anyway,
+        # skip the extra call: ranking changes nothing and dispatch stays instant.
+        search = await dispatch.find_candidates(db, ride, region, radius, exclude, limit + 10)
+        etas: dict[str, int] = {}
+        if len(search.candidates) > limit:
+            matrix = await maps_service.route_matrix(
+                [(c.profile.current_lat, c.profile.current_lng) for c in search.candidates[:25]],
+                (ride.pickup_lat, ride.pickup_lng),
             )
-        )).scalar() or 0
-
-        candidates = await RideService._candidate_drivers(db, ride, radius_km, exclude)
+            if matrix:
+                for c, m in zip(search.candidates, matrix):
+                    if m:
+                        etas[c.user.id] = m[0]
+                search.candidates.sort(key=lambda c: (c.user.id not in etas, etas.get(c.user.id, 0), c.distance_m))
+        search.candidates = search.candidates[:limit]
         logger.info(
-            "dispatch ride=%s: %s online+available driver(s) total, offering to %s (excl. %s already offered)",
-            ride.id, online_total, len(candidates), len(exclude),
+            "ride=%s dispatch stage=%s radius_km=%s region=%s scanned=%s offered=%s road_ranked=%s excluded=%s",
+            ride.id, stage, radius, ride.region_id or "-", search.scanned, len(search.candidates), bool(etas),
+            dict(search.excluded) or "{}",
         )
-        if not candidates:
+        if not search.candidates:
             return 0
+
+        ttl = region.offer_ttl_seconds if region else settings.RIDE_OFFER_TTL_SECONDS
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(seconds=ttl)
+        for c in search.candidates:
+            db.add(RideOffer(
+                ride_id=ride.id, driver_id=c.user.id, status=RideOfferStatusEnum.OFFERED,
+                distance_meters=c.distance_m, stage=stage, offered_at=now, expires_at=expires,
+            ))
+        db.add(RideEvent(ride_id=ride.id, event_type="RideOffered",
+                         payload={"stage": stage, "radius_km": radius, "drivers": len(search.candidates)}))
+        await db.flush()
 
         rider = await _load_user(db, ride.rider_id)
         ri = _rider_info(rider)
-        for user, profile, dist in candidates:
-            db.add(RideOffer(
-                ride_id=ride.id, driver_id=user.id,
-                status=RideOfferStatusEnum.OFFERED, distance_meters=dist,
-            ))
-        await db.commit()
-
         payload = {
             "ride_id": str(ride.id),
             "id": ride.id,
             "status": ride.status.value,
+            "version": ride.version,
             "pickup": {"lat": ride.pickup_lat, "lng": ride.pickup_lng},
             "pickup_address": ride.pickup_address,
             "dropoff": {"lat": ride.dropoff_lat, "lng": ride.dropoff_lng},
@@ -441,48 +479,115 @@ class RideService:
             "trip_duration_seconds": ride.duration_seconds,
             "fare_estimate": ride.fare_estimate,
             "rider": ri.model_dump() if ri else None,
-            "expires_in_seconds": settings.RIDE_OFFER_TIMEOUT_SECONDS,
+            "expires_in_seconds": ttl,
+            "expires_at": expires.isoformat(),
         }
-        for user, profile, dist in candidates:
+        for c in search.candidates:
             body_txt = f"{ride.pickup_address or 'A mother'} -> {ride.dropoff_name or 'hospital'}"
-            away = f" - {round(dist / 1000, 1)}km away" if dist is not None else ""
             asyncio.create_task(_emit(
-                user.id, "ride_request", "Emergency Transport Request",
-                f"{body_txt}{away}", {**payload, "driver_distance_meters": dist},
+                c.user.id, "ride_request", "Emergency Transport Request",
+                f"{body_txt} - {round(c.distance_m / 1000, 1)}km away",
+                {**payload, "driver_distance_meters": c.distance_m,
+                 "pickup_eta_seconds": etas.get(c.user.id, int(c.distance_m * 1.3 / FALLBACK_SPEED_MPS))},
             ))
-        return len(candidates)
+        return len(search.candidates)
 
     @staticmethod
-    async def _mark_no_drivers(db: AsyncSession, ride_id: int):
-        res = await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())
-        ride = res.scalar_one_or_none()
-        if not ride or ride.status != RideStatusEnum.SEARCHING:
+    async def advance_search(db: AsyncSession, ride: Ride, *, reason: str) -> None:
+        """One step of the search for a ride that is locked by the caller (who commits):
+        expire answered-too-late offers, give up after RIDE_SEARCH_MAX_SECONDS, otherwise widen the
+        radius one stage when the stage is due (or right away when there is nobody left to wait on),
+        skipping stages that find nobody. Used by the request, the in-process watchdog, every decline,
+        and the restart-safe timeout sweeper, so they all behave the same."""
+        if ride.status != RideStatusEnum.SEARCHING:
             return
-        ride.status = RideStatusEnum.NO_DRIVERS
-        db.add(RideEvent(ride_id=ride.id, event_type="RideNoDrivers"))
+        region = await RideService._region_of(db, ride)
+        stages = regions.stages_for(region)
+        stage_seconds = region.stage_seconds if region else settings.RIDE_STAGE_SECONDS
+        now = datetime.now(timezone.utc)
+
+        await RideService._expire_offers(db, ride, now)
+
+        started = _aware(ride.search_started_at) or now
+        if (now - started).total_seconds() >= settings.RIDE_SEARCH_MAX_SECONDS:
+            await RideService._no_drivers(db, ride, "search_timeout")
+            return
+
+        pending = await RideService._pending_offers(db, ride.id)
+        stage_started = _aware(ride.stage_started_at) or started
+        due = reason == "requested" or (now - stage_started).total_seconds() >= stage_seconds or pending == 0
+
+        if reason == "requested":
+            stage = ride.dispatch_stage or 0
+        elif due:
+            stage = min((ride.dispatch_stage or 0) + 1, len(stages) - 1)
+        else:
+            return
+
+        # Offer at this stage; if nobody new is in range, widen straight away instead of making her wait.
+        while True:
+            offered = await RideService._dispatch(db, ride, region, stage)
+            if offered or stage >= len(stages) - 1:
+                break
+            stage += 1
+        if stage != ride.dispatch_stage or offered:
+            ride.dispatch_stage = stage
+            ride.stage_started_at = now
+
+        if not offered and await RideService._pending_offers(db, ride.id) == 0:
+            # Every stage tried and nobody is left to wait on: tell her now rather than at the deadline.
+            await RideService._no_drivers(db, ride, "no_eligible_drivers")
+
+    @staticmethod
+    async def _expire_offers(db: AsyncSession, ride: Ride, now: datetime) -> list[str]:
+        """Offers past their expires_at die (and leave those drivers' screens). Caller commits."""
+        told = []
+        for o in (await db.execute(select(RideOffer).where(
+            RideOffer.ride_id == ride.id, RideOffer.status == RideOfferStatusEnum.OFFERED,
+        ))).scalars().all():
+            exp = _aware(o.expires_at)
+            if exp is not None and exp <= now:
+                o.status = RideOfferStatusEnum.EXPIRED
+                o.responded_at = now
+                told.append(o.driver_id)
+        payload = {"ride_id": str(ride.id), "id": ride.id, "status": ride.status.value, "reason": "expired"}
+        for d in told:
+            asyncio.create_task(_emit(d, "ride_taken", "Request expired", "This request is no longer available.", payload))
+        return told
+
+    @staticmethod
+    async def _no_drivers(db: AsyncSession, ride: Ride, why: str) -> None:
+        """Locked ride -> NO_DRIVERS; caller commits first if it needs to, this commits and tells everyone."""
+        if ride.status != RideStatusEnum.SEARCHING:
+            return
+        RideService._bump(ride, RideStatusEnum.NO_DRIVERS)
+        db.add(RideEvent(ride_id=ride.id, event_type="RideNoDrivers", payload={"why": why, "stage": ride.dispatch_stage}))
         await RideService._withdraw_offers(db, ride, "ride_taken")
         await db.commit()
-        data = {"ride_id": str(ride.id), "id": ride.id, "status": ride.status.value}
+        logger.info("ride=%s no drivers (%s) after stage=%s region=%s", ride.id, why, ride.dispatch_stage, ride.region_id or "-")
+        data = {"ride_id": str(ride.id), "id": ride.id, "status": ride.status.value, "version": ride.version}
         await _emit(
             ride.rider_id, "ride_no_drivers", "No drivers available",
-            "We couldn't reach a driver right now. Please try again or call a nurse.", data,
+            "We couldn't reach a driver right now. Please try again, call a nurse, or call 112.", data,
         )
         await _fanout_to_contacts(db, ride, "ride_no_drivers", "No driver found",
                                   "No driver could be found for her emergency ride.", data, log=True)
 
     @staticmethod
-    async def _withdraw_offers(db: AsyncSession, ride: Ride, event: str, *, older_than: Optional[datetime] = None,
-                               keep: Optional[str] = None) -> list[str]:
-        """Expire open offers for this ride (all, or only those older than `older_than`) and tell
-        those drivers so the request leaves their screen. Caller commits. Returns the drivers told."""
+    async def _mark_no_drivers(db: AsyncSession, ride_id: int):
+        ride = (await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())).scalar_one_or_none()
+        if ride:
+            await RideService._no_drivers(db, ride, "forced")
+
+    @staticmethod
+    async def _withdraw_offers(db: AsyncSession, ride: Ride, event: str, *, keep: Optional[str] = None) -> list[str]:
+        """Close every open offer for this ride and tell those drivers so it leaves their screen.
+        Caller commits. Returns the drivers told."""
         q = select(RideOffer).where(RideOffer.ride_id == ride.id, RideOffer.status == RideOfferStatusEnum.OFFERED)
         told = []
         now = datetime.now(timezone.utc)
         for o in (await db.execute(q)).scalars().all():
             if o.driver_id == keep:
-                continue
-            offered = o.offered_at.replace(tzinfo=timezone.utc) if o.offered_at and o.offered_at.tzinfo is None else o.offered_at
-            if older_than is not None and offered and offered > older_than:
                 continue
             o.status = RideOfferStatusEnum.EXPIRED
             o.responded_at = o.responded_at or now
@@ -496,38 +601,32 @@ class RideService:
 
     @staticmethod
     async def _pending_offers(db: AsyncSession, ride_id: int) -> int:
+        await db.flush()
         return (await db.execute(
             select(func.count(RideOffer.id)).where(
                 RideOffer.ride_id == ride_id, RideOffer.status == RideOfferStatusEnum.OFFERED,
             )
         )).scalar() or 0
 
-    # Rounds of waiting for a driver before telling her nobody is available (each RIDE_OFFER_TIMEOUT_SECONDS).
-    DISPATCH_ROUNDS = 3
-
     @staticmethod
     async def _offer_timeout_watchdog(ride_id: int):
-        """Keeps a search moving: each round, offers nobody answered expire (and leave those drivers'
-        screens), drivers who came online since are offered it within the wider radius, and when nobody
-        is left to wait on - or the last round passes - she is told no driver could be found.
-        Without this a ride whose drivers simply ignored the request stayed SEARCHING forever."""
-        for round_no in range(RideService.DISPATCH_ROUNDS):
-            await asyncio.sleep(settings.RIDE_OFFER_TIMEOUT_SECONDS)
+        """Keeps a search moving between stages while this process is alive. If it dies (deploy,
+        crash) the timeout sweeper (app/core/timeouts.py) runs the same `advance_search`."""
+        while True:
             async with AsyncSessionLocal() as db:
-                res = await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())
-                ride = res.scalar_one_or_none()
+                ride = (await db.execute(select(Ride).where(Ride.id == ride_id))).scalar_one_or_none()
                 if not ride or ride.status != RideStatusEnum.SEARCHING:
-                    return  # accepted / cancelled - done
-
-                cutoff = datetime.now(timezone.utc) - timedelta(seconds=settings.RIDE_OFFER_TIMEOUT_SECONDS - 1)
-                await RideService._withdraw_offers(db, ride, "ride_taken", older_than=cutoff)
-                await db.commit()
-
-                last = round_no == RideService.DISPATCH_ROUNDS - 1
-                new_offered = 0 if last else await RideService._dispatch(db, ride, settings.RIDE_SEARCH_RADIUS_MAX_KM)
-                if last or (new_offered == 0 and await RideService._pending_offers(db, ride_id) == 0):
-                    await RideService._mark_no_drivers(db, ride_id)
                     return
+                region = await RideService._region_of(db, ride)
+                wait = region.stage_seconds if region else settings.RIDE_STAGE_SECONDS
+                await db.rollback()
+            await asyncio.sleep(max(1, wait))
+            async with AsyncSessionLocal() as db:
+                ride = (await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())).scalar_one_or_none()
+                if not ride or ride.status != RideStatusEnum.SEARCHING:
+                    return
+                await RideService.advance_search(db, ride, reason="stage_timer")
+                await db.commit()
 
     @staticmethod
     async def _alert_contacts(rider_id: str, ride_id: int):
@@ -553,49 +652,61 @@ class RideService:
     # ---- driver: available offers ------------------------------------
     @staticmethod
     async def available_offers(db: AsyncSession, driver_id: str) -> list[dict]:
+        """Open, unexpired offers made to THIS driver - never a list of rides in an area, so a driver
+        can't see (or enumerate) requests they were not dispatched."""
+        now = datetime.now(timezone.utc)
         res = await db.execute(
             select(RideOffer, Ride)
             .join(Ride, Ride.id == RideOffer.ride_id)
             .where(
                 RideOffer.driver_id == driver_id,
                 RideOffer.status == RideOfferStatusEnum.OFFERED,
+                RideOffer.expires_at >= dispatch.db_cutoff(db, 0),
                 Ride.status == RideStatusEnum.SEARCHING,
             )
             .order_by(RideOffer.distance_meters.asc().nulls_last())
         )
-        rows = res.all()
         out = []
-        for offer, ride in rows:
+        for offer, ride in res.all():
             rider = await _load_user(db, ride.rider_id)
             ri = _rider_info(rider)
-            age = (datetime.now(timezone.utc) - offer.offered_at).total_seconds() if offer.offered_at else 0
+            expires = _aware(offer.expires_at)
             out.append({
                 "ride_id": ride.id,
                 "offer_id": offer.id,
+                "version": ride.version,
                 "pickup_address": ride.pickup_address,
                 "dropoff_name": ride.dropoff_name,
                 "dropoff_address": ride.dropoff_address,
                 "pickup": {"lat": ride.pickup_lat, "lng": ride.pickup_lng},
                 "dropoff": {"lat": ride.dropoff_lat, "lng": ride.dropoff_lng},
                 "distance_meters": offer.distance_meters,
+                "pickup_eta_seconds": int((offer.distance_meters or 0) * 1.3 / FALLBACK_SPEED_MPS),
                 "trip_distance_meters": ride.distance_meters,
                 "trip_duration_seconds": ride.duration_seconds,
                 "fare_estimate": ride.fare_estimate,
                 "rider": ri.model_dump() if ri else None,
-                "offered_at": offer.offered_at.isoformat() if offer.offered_at else None,
-                "expires_in_seconds": max(0, int(settings.RIDE_OFFER_TIMEOUT_SECONDS - age)),
+                "offered_at": _aware(offer.offered_at).isoformat() if offer.offered_at else None,
+                "expires_at": expires.isoformat() if expires else None,
+                "expires_in_seconds": max(0, int((expires - now).total_seconds())) if expires else 0,
             })
         return out
 
     # ---- accept / decline -------------------------------------------
     @staticmethod
     async def accept_ride(db: AsyncSession, ride_id: int, driver_id: str) -> dict:
-        res = await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())
-        ride = res.scalar_one_or_none()
+        """First valid accept wins. Safe under concurrency on every database we run on:
+          * the ride row is locked (Postgres) AND claimed with a conditional UPDATE
+            (status = SEARCHING and no driver) - only one UPDATE can match;
+          * the driver is claimed the same way (active_ride_id IS NULL), so one driver can't take two
+            rides at once by accepting both in parallel;
+          * the driver must hold an open, unexpired offer for this ride - which only dispatch creates,
+            only for eligible drivers in the ride's region - and must still be in that region now.
+        Errors are deliberately generic: they never say where the ride is or who has it."""
+        gone = HTTPException(status_code=409, detail="This request is no longer available")
+        ride = (await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())).scalar_one_or_none()
         if not ride:
             raise HTTPException(status_code=404, detail="Ride not found")
-        if ride.status != RideStatusEnum.SEARCHING or ride.driver_id:
-            raise HTTPException(status_code=409, detail="This ride has already been taken or cancelled")
 
         driver = await _load_user(db, driver_id)
         if not driver or driver.user_type != UserTypeEnum.driver:
@@ -603,38 +714,81 @@ class RideService:
         if driver.account_status != "active":
             raise HTTPException(status_code=403, detail="Your driver account isn't approved yet")
         profile = driver.driver_profile
-        if not profile or profile.active_ride_id:
-            raise HTTPException(status_code=409, detail="Finish your current trip first")
+        if not profile:
+            raise HTTPException(status_code=403, detail="Only drivers can accept rides")
 
-        ride.driver_id = driver_id
-        ride.status = RideStatusEnum.DRIVER_ASSIGNED
-        ride.assigned_at = datetime.now(timezone.utc)
-        profile.active_ride_id = ride.id
-        profile.is_available = False
+        now = datetime.now(timezone.utc)
+        offer = (await db.execute(select(RideOffer).where(
+            RideOffer.ride_id == ride.id, RideOffer.driver_id == driver_id,
+        ).order_by(RideOffer.id.desc()))).scalars().first()
+        if offer is None:
+            logger.warning("ride=%s accept refused: driver=%s was never offered it", ride.id, driver_id)
+            raise gone
+        expires = _aware(offer.expires_at)
+        if offer.status != RideOfferStatusEnum.OFFERED or expires is None or expires <= now:
+            raise gone
+        if ride.status != RideStatusEnum.SEARCHING or ride.driver_id:
+            raise gone
+        if profile.active_ride_id:
+            raise HTTPException(status_code=409, detail="Finish your current trip first")
+        region = await RideService._region_of(db, ride)
+        if region is not None and (not dispatch.driver_in_region(profile, region, exact_from=await regions.active_regions(db))
+                                   or not dispatch.driver_allowed_in(profile, region)):
+            logger.warning("ride=%s accept refused: driver=%s outside region %s", ride.id, driver_id, region.id)
+            raise gone
+
+        # Atomic claims (the lock above already serialises on Postgres; these hold on SQLite too).
+        claimed_driver = await db.execute(
+            update(DriverProfile)
+            .where(DriverProfile.id == profile.id, DriverProfile.active_ride_id.is_(None))
+            .values(active_ride_id=ride.id, is_available=False)
+        )
+        if claimed_driver.rowcount != 1:
+            await db.rollback()
+            raise HTTPException(status_code=409, detail="Finish your current trip first")
+        try:
+            assert_transition(ride.status, RideStatusEnum.DRIVER_ASSIGNED)
+        except InvalidTransition:
+            await db.rollback()
+            raise gone
+        claimed_ride = await db.execute(
+            update(Ride)
+            .where(Ride.id == ride.id, Ride.status == RideStatusEnum.SEARCHING, Ride.driver_id.is_(None))
+            .values(driver_id=driver_id, status=RideStatusEnum.DRIVER_ASSIGNED, assigned_at=now,
+                    version=Ride.version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        if claimed_ride.rowcount != 1:
+            await db.rollback()
+            raise gone
 
         # Resolve offers: this driver ACCEPTED, everyone else EXPIRED.
         offers = (await db.execute(select(RideOffer).where(RideOffer.ride_id == ride.id))).scalars().all()
         for o in offers:
-            if o.driver_id == driver_id:
+            if o.driver_id == driver_id and o.id == offer.id:
                 o.status = RideOfferStatusEnum.ACCEPTED
             elif o.status == RideOfferStatusEnum.OFFERED:
                 o.status = RideOfferStatusEnum.EXPIRED
-            o.responded_at = o.responded_at or datetime.now(timezone.utc)
+            o.responded_at = o.responded_at or now
 
-        db.add(RideEvent(ride_id=ride.id, event_type="RideAccepted", payload={"driver_id": driver_id}))
+        offered_at = _aware(offer.offered_at)
+        db.add(RideEvent(ride_id=ride.id, event_type="RideAccepted", payload={
+            "driver_id": driver_id, "stage": offer.stage,
+            "seconds_to_accept": int((now - offered_at).total_seconds()) if offered_at else None,
+        }))
         await db.commit()
         await db.refresh(ride)
+        await db.refresh(profile)
+        logger.info("ride=%s accepted by driver=%s stage=%s", ride.id, driver_id, offer.stage)
 
         rider = await _load_user(db, ride.rider_id)
-        # route driver -> pickup
         to_pickup = None
         if profile.current_lat is not None:
             to_pickup = await maps_service.get_directions(
                 profile.current_lat, profile.current_lng, ride.pickup_lat, ride.pickup_lng
             )
 
-        payload = _ride_payload(ride, rider=rider, driver=driver, driver_profile=profile,
-                                next_route=to_pickup)
+        payload = _ride_payload(ride, rider=rider, driver=driver, driver_profile=profile, next_route=to_pickup)
         await _emit(
             ride.rider_id, "ride_accepted", "Driver on the way",
             f"{driver.name} accepted your request and is heading to you.", payload,
@@ -643,60 +797,55 @@ class RideService:
             db, ride, "ride_accepted", "A driver is on the way",
             f"{driver.name} is heading to {rider.name if rider else 'her'}.", payload,
         )
-        # Tell the other offered drivers to clear the request.
         for o in offers:
             if o.driver_id != driver_id:
                 asyncio.create_task(_emit(
                     o.driver_id, "ride_taken", "Request taken",
                     "Another driver accepted that request.",
-                    {"ride_id": str(ride.id), "id": ride.id, "status": ride.status.value},
+                    {"ride_id": str(ride.id), "id": ride.id, "status": ride.status.value, "reason": "taken"},
                 ))
         return payload
 
     @staticmethod
     async def decline_ride(db: AsyncSession, ride_id: int, driver_id: str) -> None:
-        res = await db.execute(
-            select(RideOffer).where(RideOffer.ride_id == ride_id, RideOffer.driver_id == driver_id)
-        )
-        offer = res.scalar_one_or_none()
-        if offer and offer.status == RideOfferStatusEnum.OFFERED:
-            offer.status = RideOfferStatusEnum.DECLINED
-            offer.responded_at = datetime.now(timezone.utc)
-            await db.commit()
-            # Everyone offered said no: look wider straight away rather than waiting out the round.
-            ride = (await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())).scalar_one_or_none()
-            if ride and ride.status == RideStatusEnum.SEARCHING and await RideService._pending_offers(db, ride_id) == 0:
-                if await RideService._dispatch(db, ride, settings.RIDE_SEARCH_RADIUS_MAX_KM) == 0:
-                    await RideService._mark_no_drivers(db, ride_id)
-                else:
-                    await db.commit()
+        ride = (await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())).scalar_one_or_none()
+        offer = (await db.execute(
+            select(RideOffer).where(RideOffer.ride_id == ride_id, RideOffer.driver_id == driver_id,
+                                    RideOffer.status == RideOfferStatusEnum.OFFERED)
+        )).scalars().first()
+        if not ride or not offer:
+            await db.rollback()
+            return
+        offer.status = RideOfferStatusEnum.DECLINED
+        offer.responded_at = datetime.now(timezone.utc)
+        db.add(RideEvent(ride_id=ride.id, event_type="RideDeclined", payload={"driver_id": driver_id}))
+        # Everyone offered said no: look wider straight away rather than waiting out the stage.
+        if ride.status == RideStatusEnum.SEARCHING and await RideService._pending_offers(db, ride_id) == 0:
+            await RideService.advance_search(db, ride, reason="all_declined")
+        await db.commit()
 
     # ---- trip lifecycle --------------------------------------------
     @staticmethod
     async def _transition(db: AsyncSession, ride_id: int, driver_id: str,
-                          expect: tuple, new: RideStatusEnum, ts_field: str,
-                          event: str) -> Ride:
+                          new: RideStatusEnum, ts_field: str, event: str) -> Ride:
         res = await db.execute(select(Ride).where(Ride.id == ride_id).with_for_update())
         ride = res.scalar_one_or_none()
         if not ride:
             raise HTTPException(status_code=404, detail="Ride not found")
         if ride.driver_id != driver_id:
             raise HTTPException(status_code=403, detail="Not your ride")
-        if ride.status not in expect:
-            raise HTTPException(status_code=409, detail=f"Ride is {ride.status.value}, cannot {event}")
-        ride.status = new
+        RideService._bump(ride, new)
         setattr(ride, ts_field, datetime.now(timezone.utc))
         db.add(RideEvent(ride_id=ride.id, event_type=event))
         await db.commit()
         await db.refresh(ride)
+        logger.info("ride=%s -> %s", ride.id, new.value)
         return ride
 
     @staticmethod
     async def driver_arrived(db: AsyncSession, ride_id: int, driver_id: str) -> dict:
         ride = await RideService._transition(
-            db, ride_id, driver_id,
-            (RideStatusEnum.DRIVER_ASSIGNED, RideStatusEnum.DRIVER_EN_ROUTE),
-            RideStatusEnum.DRIVER_ARRIVED, "arrived_at", "DriverArrived",
+            db, ride_id, driver_id, RideStatusEnum.DRIVER_ARRIVED, "arrived_at", "DriverArrived",
         )
         rider = await _load_user(db, ride.rider_id)
         driver = await _load_user(db, driver_id)
@@ -712,9 +861,7 @@ class RideService:
     @staticmethod
     async def start_trip(db: AsyncSession, ride_id: int, driver_id: str) -> dict:
         ride = await RideService._transition(
-            db, ride_id, driver_id,
-            (RideStatusEnum.DRIVER_ARRIVED, RideStatusEnum.DRIVER_ASSIGNED),
-            RideStatusEnum.IN_PROGRESS, "started_at", "TripStarted",
+            db, ride_id, driver_id, RideStatusEnum.IN_PROGRESS, "started_at", "TripStarted",
         )
         rider = await _load_user(db, ride.rider_id)
         driver = await _load_user(db, driver_id)
@@ -738,12 +885,9 @@ class RideService:
             raise HTTPException(status_code=404, detail="Ride not found")
         if ride.driver_id != driver_id:
             raise HTTPException(status_code=403, detail="Not your ride")
-        if ride.status in TERMINAL_STATUSES:
-            return _ride_payload(ride)
-        if ride.status != RideStatusEnum.IN_PROGRESS:
-            raise HTTPException(status_code=409, detail=f"Ride is {ride.status.value}, cannot complete")
-
-        ride.status = RideStatusEnum.COMPLETED
+        if ride.status == RideStatusEnum.COMPLETED:
+            return _ride_payload(ride)  # a retried "complete" is fine
+        RideService._bump(ride, RideStatusEnum.COMPLETED)
         ride.completed_at = datetime.now(timezone.utc)
         ride.fare_final = ride.fare_estimate
         db.add(RideEvent(ride_id=ride.id, event_type="TripCompleted", payload={"fare": ride.fare_final}))
@@ -784,7 +928,7 @@ class RideService:
         if user_id == ride.driver_id:
             return await RideService._driver_withdraws(db, ride, reason)
 
-        ride.status = RideStatusEnum.CANCELLED
+        RideService._bump(ride, RideStatusEnum.CANCELLED)
         ride.cancelled_at = datetime.now(timezone.utc)
         ride.cancelled_by = user_id
         ride.cancel_reason = reason
@@ -826,10 +970,15 @@ class RideService:
             RideOffer.ride_id == ride.id, RideOffer.driver_id == driver_id,
         ))).scalars().all():
             o.status = RideOfferStatusEnum.DECLINED
+        RideService._bump(ride, RideStatusEnum.SEARCHING)
         ride.driver_id = None
-        ride.status = RideStatusEnum.SEARCHING
         ride.assigned_at = None
         ride.arrived_at = None
+        # A fresh search, from the first stage, without the driver who backed out (their offer stays DECLINED).
+        now = datetime.now(timezone.utc)
+        ride.dispatch_stage = 0
+        ride.search_started_at = now
+        ride.stage_started_at = now
         db.add(RideEvent(ride_id=ride.id, event_type="DriverWithdrew", payload={"driver_id": driver_id, "reason": reason}))
         await db.commit()
         await db.refresh(ride)
@@ -839,49 +988,73 @@ class RideService:
                     "Your driver couldn't make it. We're finding you another one now.", payload)
         await _fanout_to_contacts(db, ride, "ride_driver_cancelled", "Finding another driver",
                                   "Her driver couldn't make it; LONI is finding another one.", payload)
-        offered = await RideService._dispatch(db, ride, settings.RIDE_SEARCH_RADIUS_MAX_KM)
-        if offered == 0:
-            await RideService._mark_no_drivers(db, ride.id)
-        else:
+        ride = (await db.execute(select(Ride).where(Ride.id == ride.id).with_for_update())).scalar_one()
+        await RideService.advance_search(db, ride, reason="requested")
+        await db.commit()
+        if ride.status == RideStatusEnum.SEARCHING:
             asyncio.create_task(RideService._offer_timeout_watchdog(ride.id))
         await db.refresh(ride)
         return _ride_payload(ride)
 
     # ---- driver location heartbeat --------------------------------
     @staticmethod
-    async def update_driver_location(db: AsyncSession, driver: User,
-                                     lat: float, lng: float, heading: Optional[float]) -> None:
-        profile = driver.driver_profile
+    async def update_driver_location(db: AsyncSession, driver: User, lat: float, lng: float,
+                                     heading: Optional[float], accuracy: Optional[float] = None) -> dict:
+        """Driver GPS heartbeat. Freshness is judged on the SERVER clock (a client timestamp is never
+        trusted for eligibility). The fix is always streamed to her during a ride; it only becomes the
+        driver's dispatch location when it is plausible: valid, accurate enough, and not a jump faster
+        than a car can travel since the last stored fix (GPS glitch or spoofing)."""
+        profile = (await db.execute(select(DriverProfile).where(DriverProfile.user_id == driver.id))).scalar_one_or_none()
         if not profile:
             raise HTTPException(status_code=403, detail="Not a driver")
-        # Every ping is streamed live below; the DB copy (used for dispatch and page loads) is only
-        # rewritten every DRIVER_LOCATION_PERSIST_SECONDS or after a real move - with thousands of
-        # drivers pinging every few seconds, writing each one would swamp Postgres.
+        if not regions.valid_coordinate(lat, lng):
+            raise HTTPException(status_code=422, detail="Invalid coordinates")
         now = datetime.now(timezone.utc)
-        last = profile.location_updated_at
-        if last is not None and last.tzinfo is None:
-            last = last.replace(tzinfo=timezone.utc)
+        last = _aware(profile.location_updated_at)
         moved = (haversine_meters(profile.current_lat, profile.current_lng, lat, lng)
                  if profile.current_lat is not None else None)
-        if (last is None or moved is None
+
+        usable = accuracy is None or accuracy <= settings.RIDE_LOCATION_MAX_ACCURACY_M
+        jump = False
+        if usable and moved is not None and last is not None:
+            elapsed = max((now - last).total_seconds(), 1.0)
+            # Only small elapsed times say much: after a long gap any distance is believable.
+            if moved > 1000 and moved / elapsed > settings.RIDE_LOCATION_MAX_SPEED_MPS:
+                jump = True
+                logger.warning("driver=%s location jump %.0f m in %.0f s ignored for dispatch", driver.id, moved, elapsed)
+
+        # Every ping is streamed live below; the DB copy (used for dispatch and page loads) is only
+        # rewritten every DRIVER_LOCATION_PERSIST_SECONDS or after a real move.
+        persisted = False
+        if usable and not jump and (
+                last is None or moved is None
                 or (now - last).total_seconds() >= settings.DRIVER_LOCATION_PERSIST_SECONDS
                 or moved >= settings.DRIVER_LOCATION_PERSIST_METERS):
+            region = await regions.resolve(db, lat, lng)
             profile.current_lat = lat
             profile.current_lng = lng
             profile.heading = heading
+            profile.location_accuracy_m = accuracy
             profile.location_updated_at = now
+            if (profile.region_id or None) != (region.id if region else None):
+                logger.info("driver=%s region %s -> %s", driver.id, profile.region_id or "-", region.id if region else "-")
+            profile.region_id = region.id if region else None
             await db.commit()
+            persisted = True
 
+        result = {"persisted": persisted, "used_for_dispatch": usable and not jump,
+                  "region_id": profile.region_id}
         if not profile.active_ride_id:
-            return
+            return result
         ride = (await db.execute(select(Ride).where(Ride.id == profile.active_ride_id))).scalar_one_or_none()
-        if ride and ride.status in ACTIVE_STATUSES:
+        if ride and ride.status in ACTIVE_STATUSES and not jump:
             location_data = {
                 "ride_id": str(ride.id),
                 "id": ride.id,
                 "status": ride.status.value,
-                "lat": lat, "lng": lng, "heading": heading,
-                "ts": datetime.now(timezone.utc).isoformat(),
+                "version": ride.version,
+                "lat": lat, "lng": lng, "heading": heading, "accuracy": accuracy,
+                "ts": now.isoformat(),
                 **ride_progress(ride, lat, lng),
             }
             # WS only - high frequency, no FCM.
@@ -891,6 +1064,7 @@ class RideService:
                 logger.warning("driver location WS emit failed: %s", e)
             await _fanout_to_contacts(db, ride, "ride_driver_location", "", "", location_data,
                                       ws_only=True, needs_location=True)
+        return result
 
     # ---- the mother tells her support circle -----------------------
     @staticmethod
@@ -1069,5 +1243,7 @@ class RideService:
     async def set_availability(db: AsyncSession, driver: User, is_available: bool) -> None:
         if not driver.driver_profile:
             raise HTTPException(status_code=403, detail="Not a driver")
+        if is_available and driver.driver_profile.active_ride_id:
+            raise HTTPException(status_code=409, detail="You're on a trip")
         driver.driver_profile.is_available = is_available
         await db.commit()

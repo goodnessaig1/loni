@@ -2,11 +2,11 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
-import { CarFront, HeartHandshake, UsersRound } from 'lucide-react';
+import { HeartHandshake, UsersRound } from 'lucide-react';
 import { AiBadgeIcon, NurseIcon } from '../icons/AboutIcons';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { WordReveal } from '../drivers/WordReveal';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 import { TagBadge } from '../ui/TagBadge';
 
 // Slow, soft easing, like the other long-form pages.
@@ -14,7 +14,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 const HEADING = ['Maternity support', "shouldn't feel", 'fragmented.'];
 const INTRO =
-  "Too often, answers live in different places, a doctor here, an app there, a relative who knows someone, a drive you hope you don't need to arrange. LONI brings the whole picture into one thoughtful experience.";
+  "Too often, answers live in different places, a doctor here, an app there, a relative who knows someone. LONI brings the whole picture into one thoughtful experience.";
 
 interface Point {
   title: string[];
@@ -42,14 +42,9 @@ const JOURNEY: Point = {
   text: 'Share, ask, listen, and connect with other mothers on the same journey.',
   icon: <HeartHandshake size={28} strokeWidth={1.5} aria-hidden="true" />,
 };
-const TRANSPORT: Point = {
-  title: ['Transportation when you', 'need to get there'],
-  text: 'Connect with verified drivers when getting to the hospital is what matters.',
-  icon: <CarFront size={28} strokeWidth={1.5} aria-hidden="true" />,
-};
 
 /** Reading order for phones. */
-const ALL = [AI, NURSES, PEOPLE, JOURNEY, TRANSPORT];
+const ALL = [AI, NURSES, PEOPLE, JOURNEY];
 
 /** Figma canvas of the desktop composition. */
 const W = 1692;
@@ -93,7 +88,7 @@ function PointItem({
         {point.icon}
       </motion.span>
       <div>
-        <h3 className="text-[1.45em] font-normal leading-[1.3] text-black">
+        <h3 className="font-dm text-[1.45em] font-normal leading-[1.3] text-black">
           {point.title.map((line) => (
             <span key={line}>
               <span className="lg:block lg:whitespace-nowrap">{line}</span>{' '}
@@ -150,7 +145,7 @@ function DesktopLayout() {
         as="h2"
         id="why-exists-title"
         lines={HEADING}
-        className="font-semibold tracking-[-0.02em] text-black"
+        className="font-dm font-semibold text-black"
         style={at(66, 212, { fontSize: px(53), lineHeight: px(65.5) })}
       />
       <Intro style={at(66, 441, { width: px(600), fontSize: px(19.5), lineHeight: px(38) })} />
@@ -165,8 +160,6 @@ function DesktopLayout() {
       <PointItem point={NURSES} index={2} style={at(1248, 376, text)} />
       <Rule delay={0.7} style={at(1246, 583, { width: px(369), height: 1 })} />
       <PointItem point={JOURNEY} index={3} style={at(1248, 627, text)} />
-      <Rule delay={0.8} style={at(1246, 836, { width: px(369), height: 1 })} />
-      <PointItem point={TRANSPORT} index={4} style={at(1248, 877, text)} />
     </div>
   );
 }
@@ -179,7 +172,7 @@ function StackedLayout() {
         as="h2"
         id="why-exists-title"
         lines={HEADING}
-        className="mt-8 text-[2.1rem] font-semibold leading-[1.2] tracking-[-0.02em] text-black sm:text-[2.5rem]"
+        className="mt-8 font-dm text-[2.1rem] font-semibold leading-[1.25] text-black sm:text-[2.5rem]"
       />
       <Intro className="mt-6 text-[0.95rem] leading-[1.75] sm:text-base" />
 

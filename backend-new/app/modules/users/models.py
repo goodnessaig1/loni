@@ -124,6 +124,12 @@ class DriverProfile(Base):
     current_lng = Column(Float, nullable=True)
     heading = Column(Float, nullable=True)  # degrees, 0-360
     location_updated_at = Column(DateTime(timezone=True), nullable=True)
+    # Accuracy (m) the phone reported for that fix, and the service region the server placed it in.
+    # Both are derived server-side from GPS - never from anything the driver types into a profile.
+    location_accuracy_m = Column(Float, nullable=True)
+    region_id = Column(String(40), nullable=True, index=True)
+    # Ops can restrict a driver to some regions; null = whichever region they are physically in.
+    allowed_region_ids = Column(JSON, nullable=True)
     # "Accepting rides" - distinct from User.is_online ("app is open"). A
     # driver on an active trip is is_online=True but is_available=False.
     is_available = Column(Boolean, default=True, server_default='true', nullable=False)

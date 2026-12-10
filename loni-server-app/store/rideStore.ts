@@ -107,7 +107,17 @@ export interface RideOffer {
   fare_estimate?: number | null;
   rider?: RiderInfo | null;
   offered_at?: string | null;
+  /** Absolute server deadline (ISO). Count down to this; never restart from expires_in_seconds. */
+  expires_at?: string | null;
   expires_in_seconds?: number;
+  pickup_eta_seconds?: number | null;
+}
+
+/** Whole seconds left on an offer (0 when expired). */
+export function offerSecondsLeft(offer: Pick<RideOffer, 'expires_at'>, now = Date.now()): number {
+  if (!offer.expires_at) return 0;
+  const t = Date.parse(offer.expires_at);
+  return Number.isFinite(t) ? Math.max(0, Math.ceil((t - now) / 1000)) : 0;
 }
 
 interface RideState {

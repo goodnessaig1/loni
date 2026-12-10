@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Optional
+from typing import List, Optional
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Loni Backend"
@@ -146,15 +146,6 @@ class Settings(BaseSettings):
     RIDE_PER_KM: int = 200
     RIDE_PER_MIN: int = 50
     RIDE_MIN_FARE: int = 2000
-    # How far (km) to look for available drivers, and how long a ride may sit
-    # in SEARCHING before we widen the search once more / give up.
-    RIDE_SEARCH_RADIUS_KM: float = 8.0
-    RIDE_SEARCH_RADIUS_MAX_KM: float = 20.0
-    # How long each dispatch round waits for a driver to accept. The
-    # dispatcher runs two rounds before giving up with NO_DRIVERS. If no
-    # driver is within radius the request still goes to the nearest online
-    # driver(s), so NO_DRIVERS means nobody is online at all.
-    RIDE_OFFER_TIMEOUT_SECONDS: int = 120
 
     # ---- Scale (see CONTEXT.md "Scaling") ---------------------------------------------------
     # Required as soon as more than one API process runs: live events (calls, rides, partner
@@ -168,8 +159,27 @@ class Settings(BaseSettings):
     CALL_RING_MAX_NURSES: int = 25
     # A ride is offered to at most this many of the nearest drivers per dispatch round.
     RIDE_MAX_OFFERS_PER_ROUND: int = 15
-    # Dev only: offer rides to drivers anywhere (emulators sit far apart). Production keeps the radius.
-    RIDE_DISPATCH_ANYWHERE: bool = False
+    # ---- Geographic dispatch (app/modules/rides/services/regions.py + dispatch.py) ----------------
+    # Defaults for regions that don't set their own. The search starts at the first radius and
+    # widens one stage every RIDE_STAGE_SECONDS (or sooner when every open offer was declined),
+    # never past the region's maximum and never to a driver in another region.
+    RIDE_RADIUS_STAGES_KM: List[float] = [3.0, 5.0, 8.0, 12.0, 15.0]
+    RIDE_STAGE_SECONDS: int = 30
+    # A driver has this long to answer an offer; after it the offer is dead (stale UI / API calls get 409).
+    RIDE_OFFER_TTL_SECONDS: int = 45
+    # Give up and tell her no driver could be found after this long searching.
+    RIDE_SEARCH_MAX_SECONDS: int = 300
+    # A driver whose last GPS fix is older than this is not offered new rides.
+    RIDE_DRIVER_LOCATION_MAX_AGE_SECONDS: int = 120
+    # Fixes reported less accurate than this (metres) are streamed but never used for dispatch.
+    RIDE_LOCATION_MAX_ACCURACY_M: float = 500.0
+    # Two fixes implying faster travel than this (m/s, ~250 km/h) are treated as a GPS jump/spoof.
+    RIDE_LOCATION_MAX_SPEED_MPS: float = 70.0
+    # A driver this close to a region's boundary (GPS error, edge of town) still counts as inside it.
+    RIDE_REGION_BOUNDARY_BUFFER_M: float = 2000.0
+    # Pickups outside every active service region: "radius" = match by distance only (still capped
+    # at the last stage radius, so a Lagos request can never reach Abuja); "deny" = refuse the request.
+    RIDE_OUTSIDE_REGION_POLICY: str = "radius"
     # Driver GPS heartbeats are streamed live every time but written to the DB at most this often
     # (or sooner if the driver moved more than DRIVER_LOCATION_PERSIST_METERS).
     DRIVER_LOCATION_PERSIST_SECONDS: int = 15

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -8,7 +8,7 @@ from app.modules.users.models import User, UserTypeEnum
 from app.modules.rides.schemas import (
     QuoteRequest, QuoteResponse, RideRequestBody, RideResponse,
     AvailableRidesResponse, DriverStatsResponse, RideRatingBody, CancelBody, NotifyContactsBody,
-    LocationPing, AvailabilityBody, SimpleOk, RiderInfo, DriverInfo, LatLng,
+    LocationPing, AvailabilityBody, SimpleOk,
 )
 from app.modules.rides.services.ride_service import RideService, _rider_info, _driver_info
 from app.modules.rides.services import maps_service
@@ -28,6 +28,8 @@ def _ride_to_response(ride, *, viewer_id: str) -> dict:
     out = {
         "id": ride.id,
         "status": ride.status,
+        "version": ride.version,
+        "region_id": ride.region_id,
         "rider_id": ride.rider_id,
         "driver_id": ride.driver_id,
         "pickup": {"lat": ride.pickup_lat, "lng": ride.pickup_lng},
@@ -73,6 +75,17 @@ async def hospitals(
     return {"success": True, "data": {"hospitals": [h.model_dump() for h in results]}}
 
 
+@router.get("/places", dependencies=[Depends(limit("rides.places", 60, 60))])
+async def search_places(
+    q: str = Query(..., min_length=3, max_length=120),
+    lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180),
+    current_user: User = Depends(get_current_user),
+):
+    """Pickup search on the request screen (Google Places text search, biased to her position)."""
+    results = await maps_service.search_places(q, lat, lng)
+    return {"success": True, "data": {"places": [p.model_dump() for p in results]}}
+
+
 # --------------------------------------------------------------------------
 # Ride lifecycle (mother)
 # --------------------------------------------------------------------------
@@ -82,9 +95,11 @@ async def request_ride(
     body: RideRequestBody,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key", max_length=64),
 ):
-    """Mother requests an emergency ride. Dispatches to nearby online drivers."""
-    ride = await RideService.request_ride(db, current_user.id, body)
+    """Mother requests an emergency ride. Dispatches to eligible drivers in her service region.
+    Send an `Idempotency-Key` (one per attempt): a retry with the same key returns the same ride."""
+    ride = await RideService.request_ride(db, current_user.id, body, idempotency_key=idempotency_key)
     ride = await RideService.get_ride(db, ride.id, current_user.id)
     return _ride_to_response(ride, viewer_id=current_user.id)
 
@@ -152,8 +167,8 @@ async def post_location(
 ):
     """Driver GPS heartbeat. Streamed to the waiting mother during an active ride."""
     _require_driver(current_user)
-    await RideService.update_driver_location(db, current_user, ping.lat, ping.lng, ping.heading)
-    return SimpleOk(message="location updated")
+    result = await RideService.update_driver_location(db, current_user, ping.lat, ping.lng, ping.heading, ping.accuracy)
+    return SimpleOk(message="location updated", data=result)
 
 
 # --------------------------------------------------------------------------
@@ -207,14 +222,16 @@ async def get_ride_route(
     return {"success": True, "data": {"leg": leg, "route": route.model_dump()}}
 
 
-@router.post("/{ride_id}/accept", response_model=RideResponse)
+@router.post("/{ride_id}/accept", response_model=RideResponse,
+             dependencies=[Depends(limit("rides.accept", 20, 60))])
 async def accept(ride_id: int, current_user: User = Depends(get_current_user),
                  db: AsyncSession = Depends(get_db)):
     _require_driver(current_user)
     return await RideService.accept_ride(db, ride_id, current_user.id)
 
 
-@router.post("/{ride_id}/decline", response_model=SimpleOk)
+@router.post("/{ride_id}/decline", response_model=SimpleOk,
+             dependencies=[Depends(limit("rides.decline", 30, 60))])
 async def decline(ride_id: int, current_user: User = Depends(get_current_user),
                   db: AsyncSession = Depends(get_db)):
     _require_driver(current_user)

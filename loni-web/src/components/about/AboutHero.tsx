@@ -8,14 +8,14 @@ import aboutPhoto from '../../assets/about/hero.webp';
 import { SITE } from '../../config/site';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { CountUp } from '../pricing/CountUp';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 
 // Slow, soft easing, like the other long-form pages.
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const HEADING_LINES = ['To be there when you', 'need to know what to do', 'next.'];
 const INTRO =
-  'Loni gives every mother a trusted support system in her pocket, combining intelligent guidance, human nurse support, emergency assistance and a connected community to help her make informed decisions throughout pregnancy.';
+  'Loni gives every mother a trusted support system in her pocket, combining intelligent guidance, human nurse support and a connected community to help her make informed decisions throughout pregnancy.';
 
 /** Figma canvas of the desktop composition, measured from just under the header. */
 const W = 1658;
@@ -37,7 +37,7 @@ function Heading({ className = '', style }: { className?: string; style?: CSSPro
       whileInView="show"
       viewport={{ once: false, amount: 0.6 }}
       variants={{ hide: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.9 } } }}
-      className={`font-medium tracking-[-0.025em] text-black ${className}`}
+      className={`font-dm font-medium text-black ${className}`}
       style={style}
     >
       {HEADING_LINES.map((line, i) => (
@@ -169,7 +169,7 @@ function Levels({ className = '', style }: { className?: string; style?: CSSProp
       className={className}
       style={style}
     >
-      <h2 className="text-[1.25em] font-medium leading-snug text-black">Levels of support</h2>
+      <h2 className="font-dm text-[1.25em] font-medium leading-snug text-black">Levels of support</h2>
       <p className="mt-[0.5em] text-black">AI guidance &amp; human nurse support</p>
     </motion.div>
   );
@@ -185,7 +185,7 @@ function DesktopLayout() {
       <Intro style={at(769, 147, { width: px(820), fontSize: px(22.5), lineHeight: px(29.5) })} />
       <Photo style={at(769, 392, { width: px(820), height: px(644) })} />
 
-      <Stat value={5} caption="Support pillars" index={0} style={at(60, 593, { fontSize: px(16.5) })} />
+      <Stat value={4} caption="Support pillars" index={0} style={at(60, 593, { fontSize: px(16.5) })} />
       <Stat value={24} suffix="/7" caption="Support ecosystem" index={1} style={at(60, 691, { fontSize: px(16.5) })} />
       <Levels style={at(60, 962, { fontSize: px(16.5) })} />
     </div>
@@ -199,7 +199,7 @@ function StackedLayout() {
       <Intro className="mt-6 text-[0.95rem] leading-[1.6] sm:text-base" />
       <Photo className="mt-9 aspect-[722/568] w-full" />
       <div className="mt-10 grid grid-cols-2 gap-6 text-[0.95rem]">
-        <Stat value={5} caption="Support pillars" index={0} />
+        <Stat value={4} caption="Support pillars" index={0} />
         <Stat value={24} suffix="/7" caption="Support ecosystem" index={1} />
         <Levels className="col-span-2" />
       </div>

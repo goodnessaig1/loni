@@ -72,6 +72,8 @@ function watchAppState() {
     connectCallSocket();
     require('../lib/callSync').reconcileCall();
     if (currentUserType === 'partner') require('../lib/partnerEvents').refreshPartnerViews();
+    // A driver may have missed ride_request / ride_taken / ride_cancelled while disconnected.
+    if (currentUserType === 'driver') require('../lib/rideEvents').resyncDriverRides();
   });
 }
 
@@ -116,6 +118,8 @@ export async function connectCallSocket(): Promise<void> {
     require('../lib/callSync').reconcileCall();
     // A partner may have missed her sharing/stage changes or new updates while offline.
     if (currentUserType === 'partner') require('../lib/partnerEvents').refreshPartnerViews();
+    // A driver may have missed ride_request / ride_taken / ride_cancelled while disconnected.
+    if (currentUserType === 'driver') require('../lib/rideEvents').resyncDriverRides();
     console.log('[CallSocket] connected');
     if (pingInterval) clearInterval(pingInterval);
     pingInterval = setInterval(() => {

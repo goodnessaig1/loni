@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import firebase_admin
 from firebase_admin import messaging
 from typing import Dict, Any, Union, List, Optional
@@ -92,6 +93,45 @@ class NotificationService:
                         )
                     ),
                 ),
+            )
+        elif firebase_type in ("ride_request", "ride_taken"):
+            # Driver dispatch. Android: data-only + high priority - the driver app draws its own
+            # full-screen request (notifee) from the data and cancels it on ride_taken, so a system
+            # tray copy would be a duplicate. TTL = the offer's remaining life: a request delivered
+            # after it expired is useless (and the server would refuse the accept anyway).
+            # iOS: a data-only push shows nothing in a killed app, so the request stays a visible alert.
+            try:
+                ttl = max(1, min(int(float(firebase_data.get("expires_in_seconds") or 45)), 300))
+            except ValueError:
+                ttl = 45
+            is_request = firebase_type == "ride_request"
+            message = messaging.MulticastMessage(
+                data=firebase_data,
+                tokens=tokens,
+                android=messaging.AndroidConfig(priority='high', ttl=ttl),
+                apns=messaging.APNSConfig(
+                    headers={
+                        "apns-priority": "10" if is_request else "5",
+                        "apns-push-type": "alert" if is_request else "background",
+                        "apns-expiration": str(int(time.time()) + ttl),
+                    },
+                    payload=messaging.APNSPayload(aps=messaging.Aps(
+                        content_available=True,
+                        sound="default" if is_request else None,
+                        alert=messaging.ApsAlert(title=title, body=body) if is_request else None,
+                    )),
+                ),
+            )
+        elif firebase_type.startswith("ride_"):
+            # Her ride updates (driver accepted / arrived / started / no driver...) and her partners'
+            # alerts: visible, but time-critical - high priority, and dropped if undeliverable for 10
+            # minutes rather than arriving long after the fact.
+            message = messaging.MulticastMessage(
+                notification=messaging.Notification(title=title, body=body),
+                data=firebase_data,
+                tokens=tokens,
+                android=messaging.AndroidConfig(priority='high', ttl=600),
+                apns=messaging.APNSConfig(headers={"apns-priority": "10", "apns-expiration": str(int(time.time()) + 600)}),
             )
         else:
             message = messaging.MulticastMessage(

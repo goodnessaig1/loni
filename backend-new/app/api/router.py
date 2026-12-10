@@ -8,6 +8,7 @@ from app.modules.admin.overview import router as admin_overview_router
 from app.modules.admin.accounts import router as admin_accounts_router
 from app.modules.admin.notifications import router as admin_notifications_router
 from app.modules.admin.ops import router as admin_ops_router
+from app.modules.admin.dispatch import router as admin_dispatch_router
 from app.modules.admin.community import router as admin_community_router
 from app.modules.admin.analytics import router as admin_analytics_router
 from app.modules.staff.auth_router import router as staff_auth_router
@@ -38,6 +39,7 @@ api_router.include_router(admin_overview_router, prefix="/admin", tags=["admin"]
 api_router.include_router(admin_accounts_router, prefix="/admin", tags=["admin-accounts"])
 api_router.include_router(admin_notifications_router, prefix="/admin", tags=["admin-notifications"])
 api_router.include_router(admin_ops_router, prefix="/admin", tags=["admin-operations"])
+api_router.include_router(admin_dispatch_router, prefix="/admin", tags=["admin-dispatch"])
 api_router.include_router(admin_community_router, prefix="/admin", tags=["admin-community"])
 api_router.include_router(admin_analytics_router, prefix="/admin", tags=["admin-analytics"])
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])

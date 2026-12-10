@@ -2,6 +2,8 @@ import React, { createContext, useState, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { apiClient } from '../api/client';
 import { unregisterPush } from '../lib/pushRegistration';
+import { stopDriverLocation } from '../lib/driverLocation';
+import { useRideStore } from '../store/rideStore';
 import { queryClient } from '../lib/queryClient';
 import { setSessionExpiredHandler } from '../api/client';
 import { router } from 'expo-router';
@@ -74,8 +76,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  // A driver who signs out (or whose session ends) stops sharing location and leaves no trace of
+  // the last ride on this phone. Going offline on the server needs the token, so it runs first.
+  const leaveDriverMode = async (canCallServer: boolean) => {
+    await stopDriverLocation().catch(() => {});
+    useRideStore.getState().clear('IDLE');
+    if (!canCallServer || user?.user_type !== 'driver') return;
+    await Promise.allSettled([
+      apiClient.patch('/rides/availability', { is_available: false }),
+      apiClient.patch('/users/online-status', { is_online: false }),
+    ]);
+  };
+
   const logoutUser = async () => {
     // Before the login token goes: a signed-out nurse/driver must not be rung or offered rides here.
+    await leaveDriverMode(true);
     await unregisterPush();
     await SecureStore.deleteItemAsync('userToken');
     queryClient.clear();
@@ -86,6 +101,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     setSessionExpiredHandler(() => {
       (async () => {
+        await leaveDriverMode(false);
         await unregisterPush({ skipServer: true });
         await SecureStore.deleteItemAsync('userToken');
         queryClient.clear();

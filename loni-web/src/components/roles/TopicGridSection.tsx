@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 import { TagBadge } from '../ui/TagBadge';
 
 // Slow, soft easing, like the rest of the role pages.
@@ -73,7 +73,7 @@ function Heading({
       whileInView="show"
       viewport={{ once: false, amount: 0.6 }}
       variants={{ hide: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.9 } } }}
-      className={`font-medium tracking-[-0.02em] text-black ${className}`}
+      className={`font-dm font-medium text-black ${className}`}
       style={style}
     >
       {lines.map((line, i) => (
@@ -184,7 +184,7 @@ function TopicCard({
       </motion.span>
 
       <div>
-        <h3 className="text-[1.5em] font-medium leading-[1.25] text-black">{topic.title}</h3>
+        <h3 className="font-dm text-[1.5em] font-medium leading-[1.25] text-black">{topic.title}</h3>
         <p className="mt-[0.9em] leading-[1.45] text-neutral-600">
           {topic.lines.map((line) => (
             <span key={line}>

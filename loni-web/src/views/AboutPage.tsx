@@ -1,8 +1,7 @@
 import { PageShell } from '../components/layout/PageShell';
 import { AboutHero } from '../components/about/AboutHero';
-import { VideoBanner } from '../components/about/VideoBanner';
 import { MissionVision } from '../components/about/MissionVision';
-import { TiltPhoto } from '../components/about/TiltPhoto';
+import { PartnerSupportSection } from '../components/about/PartnerSupportSection';
 import { WhyExistsSection } from '../components/about/WhyExistsSection';
 
 export default function AboutPage() {
@@ -10,9 +9,8 @@ export default function AboutPage() {
     <PageShell>
       <AboutHero />
       <WhyExistsSection />
-      <TiltPhoto />
       <MissionVision />
-      <VideoBanner />
+      <PartnerSupportSection />
     </PageShell>
   );
 }

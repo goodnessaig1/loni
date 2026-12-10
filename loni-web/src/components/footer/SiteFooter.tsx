@@ -7,7 +7,7 @@ import { InstagramIcon } from "../icons/InstagramIcon";
 import { SupportIcon } from "../icons/SupportIcon";
 import { SITE } from "../../config/site";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { px } from "../showcase/designUnits";
+import { px } from "../ui/designUnits";
 import { DarkLinkCard, ExploreCard } from "./FooterCards";
 import { FooterInfoCard } from "./FooterInfoCard";
 import { FooterLogo, FooterMobileMenu, FooterNavLinks } from "./FooterNav";

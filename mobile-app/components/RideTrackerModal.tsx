@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Linking, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import { HelixaText } from './HelixaText';
 import { useRideStore, RideStatus } from '../store/rideStore';
@@ -153,6 +153,7 @@ interface RideTrackerModalProps {
 
 export default function RideTrackerModal({ onClose }: RideTrackerModalProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const ride = useRideStore((s) => s.ride);
   const storeStatus = useRideStore((s) => s.status);
   const progress = useRideStore((s) => s.progress);
@@ -250,15 +251,32 @@ export default function RideTrackerModal({ onClose }: RideTrackerModalProps) {
     Linking.openURL(`tel:${partner.phone}`).catch(() => {});
   };
 
-  const cancel = async () => {
+  const doCancel = async () => {
     setBusy('cancel');
     try {
       if (ride && live) await ridesApi.cancel(ride.id, 'Cancelled by rider');
-    } catch { /* already over on the server; clear locally anyway */ }
+    } catch (e) {
+      // Only a ride the server says is already over (4xx) may be cleared here. On a network error
+      // it may still be live - a driver could be on the way - so keep the card and say so.
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      if (status === undefined || status >= 500) {
+        setBusy(null);
+        Toast.show({ type: 'error', text1: "Couldn't cancel", text2: 'Check your connection and try again.' });
+        return;
+      }
+    }
     if (callBusy && callKind === 'ride') hangup();
     clear('CANCELLED');
     setBusy(null);
     onClose();
+  };
+
+  const cancel = () => {
+    Alert.alert(
+      'Cancel your emergency ride?',
+      driver ? 'Your driver is on the way. They will be told you cancelled.' : 'We will stop looking for a driver.',
+      [{ text: 'Keep ride', style: 'cancel' }, { text: 'Cancel ride', style: 'destructive', onPress: () => { void doCancel(); } }],
+    );
   };
 
   const dismiss = async () => {
@@ -407,6 +425,7 @@ export default function RideTrackerModal({ onClose }: RideTrackerModalProps) {
   }
 
   const showCancel = live && st !== 'DRIVER_ARRIVED' && st !== 'IN_PROGRESS';
+  const showMapButton = live && pathname !== '/ride/track';
   const closable = st === 'COMPLETED' || failed;
 
   return (
@@ -420,6 +439,12 @@ export default function RideTrackerModal({ onClose }: RideTrackerModalProps) {
             <HelixaText weight="bold" style={styles.title}>{stage.title}</HelixaText>
             <HelixaText style={styles.subtitle}>{stage.sub}</HelixaText>
           </View>
+          {showMapButton && (
+            <TouchableOpacity hitSlop={10} onPress={() => router.push('/ride/track')} style={{ marginRight: 14 }}
+              accessibilityLabel="Open live map">
+              <Feather name="map" size={16} color={C.text} />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity hitSlop={10} onPress={closable ? dismiss : () => setCollapsed(true)}>
             <Feather name={closable ? 'x' : 'minimize-2'} size={16} color={C.text} />
           </TouchableOpacity>

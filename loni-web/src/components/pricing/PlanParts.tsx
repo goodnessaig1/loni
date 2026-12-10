@@ -6,15 +6,23 @@ import { Check } from 'lucide-react';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-/** ₦ amount with the faded ".00" and the "/Annual" suffix. Sized in `em` (big number = 2.93em). */
-export function Price({ children, fadedClass }: { children: ReactNode; fadedClass: string }) {
+/** ₦ amount with the faded ".00" and a period suffix ("/Annual", "/ monthly"). Sized in `em` (big number = 2.93em). */
+export function Price({
+  children,
+  fadedClass,
+  suffix = '/Annual',
+}: {
+  children: ReactNode;
+  fadedClass: string;
+  suffix?: string;
+}) {
   return (
     <div className="flex items-baseline gap-[0.45em]">
       <span className="text-[2.2em] font-bold leading-none tracking-[-0.02em] lg:text-[2.93em]">
         ₦{children}
         <span className={`font-medium ${fadedClass}`}>.00</span>
       </span>
-      <span className="text-[1.07em]">/Annual</span>
+      <span className="text-[1.07em]">{suffix}</span>
     </div>
   );
 }

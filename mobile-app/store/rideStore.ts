@@ -82,6 +82,9 @@ export interface RideProgress {
 export interface Ride {
   id: number;
   status: RideStatus;
+  /** Server counter, +1 on every status change. A lower version than ours is an old event: ignored. */
+  version?: number;
+  region_id?: string | null;
   rider_id: string;
   driver_id?: string | null;
   pickup: LatLng;
@@ -127,12 +130,21 @@ export interface RideOffer {
   expires_in_seconds?: number;
 }
 
+/** One driver GPS fix as streamed to her (`ride_driver_location`). `ts` is the server's ISO time. */
+export interface DriverLocation {
+  lat: number;
+  lng: number;
+  heading?: number | null;
+  accuracy?: number | null;
+  ts?: string;
+}
+
 interface RideState {
   status: RideStatus;
   ride: Ride | null;
   offers: RideOffer[];
   /** live driver position (mother app populates this from ride_driver_location) */
-  driverLocation: { lat: number; lng: number; heading?: number | null; ts?: string } | null;
+  driverLocation: DriverLocation | null;
   progress: RideProgress | null;
 
   lastEventRideId: number | null;
@@ -143,7 +155,7 @@ interface RideState {
   setOffers: (offers: RideOffer[]) => void;
   setRide: (ride: Ride | null) => void;
   patchRide: (patch: Partial<Ride> & { status?: RideStatus }) => void;
-  setDriverLocation: (loc: { lat: number; lng: number; heading?: number | null; ts?: string }, progress?: RideProgress | null) => void;
+  setDriverLocation: (loc: DriverLocation, progress?: RideProgress | null) => void;
   clear: (status?: RideStatus) => void;
   /** ignore an event that doesn't apply to the ride we're tracking */
   isStale: (rideId: number) => boolean;
@@ -158,6 +170,21 @@ const initial = {
   lastEventRideId: null,
   lastEventStatus: null,
 };
+
+const TERMINAL_STATUSES: RideStatus[] = ['COMPLETED', 'CANCELLED', 'NO_DRIVERS', 'FAILED'];
+const dismissedRideIds = new Set<number>();
+
+/** Is `incoming` older than `current`? By server version when both have one; otherwise only refuse
+ *  to bring a finished ride back to life. */
+function isOlder(incoming: Partial<Ride>, current: Ride): boolean {
+  if (incoming.version != null && current.version != null) return incoming.version < current.version;
+  return TERMINAL_STATUSES.includes(current.status) && incoming.status != null && !TERMINAL_STATUSES.includes(incoming.status);
+}
+
+/** Forget dismissed rides (sign-out). */
+export function resetRideMemory() {
+  dismissedRideIds.clear();
+}
 
 export const useRideStore = create<RideState>((set, get) => ({
   ...initial,
@@ -184,27 +211,48 @@ export const useRideStore = create<RideState>((set, get) => ({
     ),
   }),
 
-  setRide: (ride) => set({
-    ride,
-    status: ride?.status ?? 'IDLE',
-    lastEventRideId: ride?.id ?? null,
-    lastEventStatus: ride?.status ?? null,
+  setRide: (ride) => set((s) => {
+    if (ride && dismissedRideIds.has(ride.id)) return {};
+    if (ride && s.ride?.id === ride.id && isOlder(ride, s.ride)) return {};
+    return {
+      ride,
+      status: ride?.status ?? 'IDLE',
+      lastEventRideId: ride?.id ?? null,
+      lastEventStatus: ride?.status ?? null,
+      ...(ride?.id !== s.ride?.id ? { driverLocation: null, progress: null } : {}),
+    };
   }),
 
   patchRide: (patch) => set((s) => {
-    const next = s.ride ? { ...s.ride, ...patch } : (patch.id ? (patch as Ride) : s.ride);
+    // Never build a ride out of a partial event, and never let an event for another ride, or an
+    // older one (a slow poll, the FCM copy of a WS event), move this ride backwards.
+    if (!s.ride || (patch.id != null && patch.id !== s.ride.id)) return {};
+    if (isOlder(patch, s.ride)) return {};
+    const next = { ...s.ride, ...patch };
     const phaseChanged = patch.status && patch.status !== s.status;
+    const driverGone = patch.status === 'SEARCHING' || (patch.status != null && TERMINAL_STATUSES.includes(patch.status));
     return {
       ride: next,
       // progress is per leg; a new status (arrived, started) makes the old figure meaningless
       progress: phaseChanged ? null : s.progress,
+      driverLocation: driverGone ? null : s.driverLocation,
       status: patch.status ?? s.status,
-      lastEventRideId: next?.id ?? s.lastEventRideId,
+      lastEventRideId: next.id,
       lastEventStatus: patch.status ?? s.lastEventStatus,
     };
   }),
 
-  setDriverLocation: (loc, progress) => set((s) => ({ driverLocation: loc, progress: progress ?? s.progress })),
+  setDriverLocation: (loc, progress) => set((s) => {
+    if (!Number.isFinite(loc.lat) || !Number.isFinite(loc.lng)) return {};
+    const prev = s.driverLocation?.ts ? Date.parse(s.driverLocation.ts) : NaN;
+    const cur = loc.ts ? Date.parse(loc.ts) : NaN;
+    if (Number.isFinite(prev) && Number.isFinite(cur) && cur < prev) return {};   // out of order
+    return { driverLocation: loc, progress: progress ?? s.progress };
+  }),
 
-  clear: (status = 'IDLE') => set({ ...initial, status, lastEventStatus: status }),
+  clear: (status = 'IDLE') => set((s) => {
+    // She closed/finished this ride: late duplicates (FCM after WS, a slow poll) must not reopen it.
+    if (s.ride) dismissedRideIds.add(s.ride.id);
+    return { ...initial, status, lastEventStatus: status };
+  }),
 }));

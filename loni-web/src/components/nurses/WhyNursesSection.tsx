@@ -9,7 +9,7 @@ export function WhyNursesSection() {
       titleId="why-nurses-title"
       badge="Why It Matters"
       statement={[
-        'LONI Bot can help with everyday questions,',
+        'LONI AI can help with everyday questions,',
         'but some moments call for a real person.',
         "That's where you come in. You bring",
         'experience, empathy and presence that no',

@@ -1,9 +1,10 @@
 """What a mother's support partners hear about her emergency ride, and the live progress she sees."""
 import pytest
+from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.modules.notifications.models import NotificationLog
-from app.modules.rides.models import Ride, RideStatusEnum
+from app.modules.rides.models import Ride, RideOffer, RideOfferStatusEnum, RideStatusEnum
 from app.modules.rides.services import ride_service
 from app.modules.rides.services.ride_service import RideService, ride_progress
 from app.modules.users.models import (
@@ -52,6 +53,10 @@ async def circle(make_user, session_factory):
                     pickup_lat=6.5244, pickup_lng=3.3792, dropoff_lat=6.4550, dropoff_lng=3.3841,
                     distance_meters=8000, duration_seconds=1200)
         s.add(ride)
+        await s.flush()
+        # Only a driver the ride was offered to may accept it.
+        s.add(RideOffer(ride_id=ride.id, driver_id=driver.id, status=RideOfferStatusEnum.OFFERED,
+                        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5)))
         await s.commit()
         return {"mum": mum, "driver": driver, "full": full, "no_loc": no_loc, "pending": pending, "ride": ride}
 

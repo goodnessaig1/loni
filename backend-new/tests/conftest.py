@@ -2,6 +2,7 @@
 import itertools
 
 import httpx
+from fastapi import Request
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
@@ -57,6 +58,15 @@ async def make_user(session_factory):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_regions():
+    """Service regions are cached per process; every test starts from its own database."""
+    from app.modules.rides.services import regions
+    regions.invalidate()
+    yield
+    regions.invalidate()
+
+
+@pytest.fixture(autouse=True)
 def _no_redis(monkeypatch):
     """Tests never touch a real Redis (a developer's .env may set REDIS_URL): limits count in memory."""
     from app.core import ratelimit
@@ -88,14 +98,16 @@ async def client_for(session_factory):
             async with session_factory() as s:
                 yield s
 
-        async def _me():
+        async def _me(request: Request):
+            # Each client carries its own user, so tests can interleave several people's requests
+            # (or fire them concurrently) and each is authenticated as the right one.
             async with session_factory() as s:
-                return await s.get(User, user.id)
+                return await s.get(User, request.headers.get("x-test-user", user.id))
 
-        # One override set per request would be ideal; tests run single-user at a time via `as_user`.
         fastapi_app.dependency_overrides[get_db] = _db
         fastapi_app.dependency_overrides[get_current_user] = _me
-        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=fastapi_app), base_url="http://test")
+        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=fastapi_app), base_url="http://test",
+                              headers={"x-test-user": user.id})
         clients.append(c)
         return c
 

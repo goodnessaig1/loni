@@ -10,7 +10,7 @@
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 import { apiClient } from '../api/client';
-import { useRideStore, RideOffer, Ride } from '../store/rideStore';
+import { offerSecondsLeft, useRideStore, RideOffer, Ride } from '../store/rideStore';
 
 export type ServerRideEventType =
   | 'ride_request'
@@ -40,40 +40,70 @@ export function parseRideData(data: any): any {
   return out;
 }
 
+function num(v: unknown): number | null {
+  if (v == null || v === 'None' || v === 'null' || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 function toOffer(raw: any): RideOffer {
   const data = parseRideData(raw);
+  // Absolute deadline from the server. Older payloads only had a duration: anchor it to when the
+  // offer was made if we know, else to now (the server still refuses an expired accept).
+  const ttl = num(data.expires_in_seconds) ?? 30;
+  const anchor = data.offered_at && data.offered_at !== 'None' ? Date.parse(data.offered_at) : Date.now();
+  const expiresAt = data.expires_at && data.expires_at !== 'None'
+    ? String(data.expires_at)
+    : new Date((Number.isFinite(anchor) ? anchor : Date.now()) + ttl * 1000).toISOString();
   return {
     ride_id: Number(data.ride_id ?? data.id),
-    offer_id: data.offer_id,
+    offer_id: num(data.offer_id) ?? undefined,
     pickup_address: data.pickup_address ?? null,
     dropoff_name: data.dropoff_name ?? null,
     dropoff_address: data.dropoff_address ?? null,
     pickup: data.pickup,
     dropoff: data.dropoff,
-    distance_meters: data.driver_distance_meters ?? data.distance_meters ?? null,
-    trip_distance_meters: data.trip_distance_meters ?? null,
-    trip_duration_seconds: data.trip_duration_seconds ?? null,
-    fare_estimate: data.fare_estimate ?? null,
+    distance_meters: num(data.driver_distance_meters) ?? num(data.distance_meters),
+    trip_distance_meters: num(data.trip_distance_meters),
+    trip_duration_seconds: num(data.trip_duration_seconds),
+    fare_estimate: num(data.fare_estimate),
+    pickup_eta_seconds: num(data.pickup_eta_seconds),
     rider: data.rider ?? null,
-    offered_at: data.offered_at ?? new Date().toISOString(),
-    expires_in_seconds: data.expires_in_seconds ?? 30,
+    offered_at: data.offered_at ?? null,
+    expires_at: expiresAt,
+    expires_in_seconds: ttl,
   };
+}
+
+function httpStatus(e: unknown): number | undefined {
+  return (e as { response?: { status?: number } })?.response?.status;
 }
 
 /** Accept a ride from anywhere (notification action, request screen). */
 export async function acceptRideDirect(rideId: number): Promise<Ride> {
-  const res = await apiClient.post(`/rides/${rideId}/accept`);
-  const ride = res.data as Ride;
-  useRideStore.getState().setRide(ride);
-  useRideStore.getState().removeOffer(rideId);
-  return ride;
+  try {
+    const res = await apiClient.post(`/rides/${rideId}/accept`);
+    const ride = res.data as Ride;
+    useRideStore.getState().setRide(ride);
+    useRideStore.getState().removeOffer(rideId);
+    return ride;
+  } catch (e) {
+    // Taken, cancelled, expired or no longer yours: it can't come back, so drop it everywhere.
+    const st = httpStatus(e);
+    if (st === 404 || st === 409 || st === 403) useRideStore.getState().removeOffer(rideId);
+    throw e;
+  }
 }
 
 export async function declineRideDirect(rideId: number): Promise<void> {
   try {
     await apiClient.post(`/rides/${rideId}/decline`);
-  } finally {
     useRideStore.getState().removeOffer(rideId);
+  } catch (e) {
+    // Only forget it locally when the server agrees it's gone; otherwise the next poll would bring it back.
+    const st = httpStatus(e);
+    if (st === 404 || st === 409) useRideStore.getState().removeOffer(rideId);
+    throw e;
   }
 }
 
@@ -105,7 +135,10 @@ export function applyServerRideEvent(type: string, raw: any) {
           && store.ride.status !== 'CANCELLED') {
         return;
       }
-      store.upsertOffer(toOffer(data));
+      const offer = toOffer(data);
+      // A late push (phone was offline) for an offer that already expired: nothing to show.
+      if (offerSecondsLeft(offer) <= 0) return;
+      store.upsertOffer(offer);
       // Emergency: surface the request immediately when the app is open.
       openRideRequest(rideId);
       return;
@@ -156,5 +189,26 @@ function statusForEvent(type: string): Ride['status'] {
     case 'ride_driver_arrived': return 'DRIVER_ARRIVED';
     case 'ride_started': return 'IN_PROGRESS';
     default: return 'DRIVER_ASSIGNED';
+  }
+}
+
+let resyncing = false;
+
+/** After a reconnect: the authoritative trip and open offers from the server (events can be lost
+ *  while the socket is down; the server state never is). Never runs twice at once. */
+export async function resyncDriverRides(): Promise<void> {
+  if (resyncing) return;
+  resyncing = true;
+  try {
+    const store = useRideStore.getState();
+    const [active, available] = await Promise.all([
+      apiClient.get('/rides/active').then((r) => r.data as Ride | null).catch(() => undefined),
+      apiClient.get('/rides/available').then((r) => r.data as { offers: RideOffer[] }).catch(() => undefined),
+    ]);
+    if (active && active.driver_id) store.setRide(active);
+    else if (active === null && store.ride && !['COMPLETED', 'IDLE'].includes(store.ride.status)) store.clear('IDLE');
+    if (available) store.setOffers(available.offers.filter((o) => offerSecondsLeft(o) > 0));
+  } finally {
+    resyncing = false;
   }
 }

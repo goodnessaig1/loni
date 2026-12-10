@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
+import { resetRideMemory, useRideStore } from '../store/rideStore';
 import * as SecureStore from 'expo-secure-store';
 import { apiClient } from '../api/client';
 import { queryClient } from '../lib/queryClient';
@@ -6,6 +7,12 @@ import { unregisterPush } from '../lib/pushRegistration';
 import { setSessionExpiredHandler } from '../api/client';
 import { router } from 'expo-router';
 import Toast from 'react-native-toast-message';
+
+/** The next account on this phone must not inherit this one's ride tracker. */
+function forgetRides() {
+  useRideStore.getState().clear('IDLE');
+  resetRideMemory();
+}
 
 export type User = {
   id: string;
@@ -86,6 +93,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await SecureStore.deleteItemAsync('userToken');
     // Cached subscription / care / community data belongs to the account that just left.
     queryClient.clear();
+    forgetRides();
     setUser(null);
   };
 
@@ -97,6 +105,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         await unregisterPush({ skipServer: true });
         await SecureStore.deleteItemAsync('userToken');
         queryClient.clear();
+        forgetRides();
         setUser(null);
         Toast.show({ type: 'info', text1: 'Please sign in again', text2: 'Your session has expired.' });
         router.replace('/(auth)/login');

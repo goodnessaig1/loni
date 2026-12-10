@@ -9,8 +9,8 @@ from app.modules.rides.models import RideStatusEnum
 # Shared value objects
 # --------------------------------------------------------------------------
 class LatLng(BaseModel):
-    lat: float
-    lng: float
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
 
 
 class RouteStep(BaseModel):
@@ -98,9 +98,12 @@ class RideRequestBody(QuoteRequest):
 
 
 class LocationPing(BaseModel):
-    lat: float
-    lng: float
-    heading: Optional[float] = None
+    lat: float = Field(..., ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(..., ge=-180, le=180, allow_inf_nan=False)
+    heading: Optional[float] = Field(None, ge=-1, le=360)
+    # Metres, as reported by the phone. Fixes worse than RIDE_LOCATION_MAX_ACCURACY_M are streamed to
+    # her during a ride but never used to decide who gets offered a ride.
+    accuracy: Optional[float] = Field(None, ge=0, le=100_000)
 
 
 class AvailabilityBody(BaseModel):
@@ -127,6 +130,9 @@ class NotifyContactsBody(BaseModel):
 class RideResponse(BaseModel):
     id: int
     status: RideStatusEnum
+    # Bumped on every status change; clients keep the highest version they have seen.
+    version: int = 1
+    region_id: Optional[str] = None
     rider_id: str
     driver_id: Optional[str] = None
 
@@ -176,7 +182,12 @@ class OfferCard(BaseModel):
     fare_estimate: Optional[int] = None
     rider: Optional[RiderInfo] = None
     offered_at: Optional[datetime] = None
+    # Absolute deadline: count down to this, not from expires_in_seconds at receipt (a late push
+    # would otherwise show a fresh countdown for a dead offer).
+    expires_at: Optional[datetime] = None
     expires_in_seconds: int = 0
+    pickup_eta_seconds: Optional[int] = None
+    version: int = 1
 
 
 class AvailableRidesResponse(BaseModel):

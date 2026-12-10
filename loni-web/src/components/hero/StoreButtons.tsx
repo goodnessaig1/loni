@@ -25,7 +25,7 @@ const base =
   'group inline-flex h-[41px] items-center gap-[7px] rounded-[45px] pr-[7px] pl-[16px] text-left font-inter text-[10.5px] leading-[13px] font-medium tracking-[-0.1px] whitespace-nowrap transition-transform sm:h-[53px] sm:gap-[9px] sm:pr-[9px] sm:pl-[25px] sm:text-[13px] sm:leading-[17px]';
 const circle = 'grid size-[26px] shrink-0 place-items-center rounded-full sm:size-[33px]';
 
-/** "Download on the App Store" (filled pink) and "Get it on Google Play" (white) pills. */
+/** "Download on the App Store" (black) and "Get it on Google Play" (white) pills. */
 export function StoreButtons({ className = '' }: { className?: string }) {
   return (
     <motion.div
@@ -38,14 +38,14 @@ export function StoreButtons({ className = '' }: { className?: string }) {
       <a
         href={SITE.appStoreHref}
         aria-label="Download LONI on the App Store"
-        className={`${base} bg-blush-deep text-white hover:-translate-y-0.5`}
+        className={`${base} bg-black text-white hover:-translate-y-0.5`}
       >
         <span className="flex-1">
           Download on the
           <br />
           App Store
         </span>
-        <span className={`${circle} bg-white text-blush-deep`}>
+        <span className={`${circle} bg-white text-brand`}>
           <AppleIcon className="size-[14px] sm:size-[18px]" />
         </span>
       </a>
@@ -59,7 +59,7 @@ export function StoreButtons({ className = '' }: { className?: string }) {
           <br />
           Google Play
         </span>
-        <span className={`${circle} bg-blush-deep text-white`}>
+        <span className={`${circle} bg-brand text-white`}>
           <PlayIcon className="ml-0.5 size-3 sm:size-4" />
         </span>
       </a>

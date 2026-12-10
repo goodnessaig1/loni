@@ -87,6 +87,11 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
   // Emergency ride request while the app is backgrounded / killed (driver).
   if (rtype === 'ride_request') {
     const rideId = String(remoteMessage.data.ride_id || remoteMessage.data.id || '');
+    // The offer dies at expires_at (server-enforced). Delivered late? Show nothing. Otherwise the
+    // notification removes itself when the offer expires instead of lingering on the lock screen.
+    const expiresAt = Date.parse(remoteMessage.data.expires_at || '');
+    const msLeft = Number.isFinite(expiresAt) ? expiresAt - Date.now() : 45000;
+    if (msLeft <= 1000) return;
     let pickup = remoteMessage.data.pickup_address || 'A mother';
     let dropoff = remoteMessage.data.dropoff_name || 'hospital';
     const channelId = await notifee.createChannel({
@@ -108,6 +113,7 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         visibility: AndroidVisibility.PUBLIC,
         fullScreenAction: { id: 'default', mainComponent: 'loni-server-app' },
         pressAction: { id: 'default', launchActivity: 'default' },
+        timeoutAfter: msLeft,
         actions: [
           { title: 'Decline', pressAction: { id: 'ride_decline' } },
           { title: 'Accept', pressAction: { id: 'ride_accept', launchActivity: 'default' } },
