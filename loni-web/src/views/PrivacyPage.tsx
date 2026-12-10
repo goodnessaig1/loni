@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { LegalSectionContent } from '../components/legal/LegalDocument';
 import { LegalPage } from '../components/legal/LegalPage';
 import { SITE } from '../config/site';
@@ -26,7 +27,7 @@ const SECTIONS: LegalSectionContent[] = [
   {
     title: 'Your choices',
     paragraphs: [
-      <>
+      <Fragment key="choices">
         You can access, correct or request deletion of your information through the app or by contacting us through{' '}
         <a
           href={SITE.supportHref}
@@ -34,7 +35,7 @@ const SECTIONS: LegalSectionContent[] = [
         >
           support.
         </a>
-      </>,
+      </Fragment>,
     ],
   },
   {

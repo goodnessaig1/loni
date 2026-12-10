@@ -1,4 +1,4 @@
-import { Archivo_Narrow, DM_Sans, Inter, Public_Sans } from 'next/font/google';
+import { DM_Sans, Inter, Public_Sans } from 'next/font/google';
 
 /** Body face for the whole site. */
 export const publicSans = Public_Sans({
@@ -16,20 +16,14 @@ export const inter = Inter({
   variable: '--font-inter-face',
 });
 
-/** Hero pills, rating and the connected card. */
+/**
+ * Section headings, the nurse ribbon, hero pills, rating and the connected card. Loaded without the optical-size
+ * axis: Figma uses the standard (14 pt) cut, which the `opsz` axis would tighten at heading sizes.
+ */
 export const dmSans = DM_Sans({
   subsets: ['latin'],
-  axes: ['opsz'],
   display: 'swap',
   variable: '--font-dm-sans',
 });
 
-/** Condensed face for the nurse section's text ribbon. */
-export const archivoNarrow = Archivo_Narrow({
-  subsets: ['latin'],
-  weight: '700',
-  display: 'swap',
-  variable: '--font-archivo-narrow',
-});
-
-export const fontVariables = [publicSans.variable, inter.variable, dmSans.variable, archivoNarrow.variable].join(' ');
+export const fontVariables = [publicSans.variable, inter.variable, dmSans.variable].join(' ');

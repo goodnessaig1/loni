@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 
 /** Colourways for the filled, dashed-outline sticker badges. */
 const STICKERS = {
-  green: { body: 'bg-[#55AF33] shadow-[0_3px_0_#47753A]', ring: 'border-[#2F6B1F]/70' },
+  green: { body: 'bg-[#15B300] shadow-[0_3px_0_#0C6800]', ring: 'border-[#0C6800]/70' },
   pink: { body: 'bg-brand shadow-[0_3px_0_#9E1F66]', ring: 'border-[#7A1148]/60' },
 } as const;
 
@@ -41,8 +41,8 @@ export function TagBadge({
           aria-hidden="true"
         />
 
-        <span className={`relative inline-flex items-center gap-4 rounded-full px-5 py-3 text-[15px] font-semibold leading-snug tracking-[0.01em] text-white ${sticker.body}`}>
-          <span className="size-[7px] shrink-0 rounded-full bg-white" aria-hidden="true" />
+        <span className={`relative inline-flex items-center gap-4 rounded-full px-[18px] py-[9px] text-sm font-semibold leading-snug text-white ${sticker.body}`}>
+          <span className="size-1.5 shrink-0 rounded-full bg-white" aria-hidden="true" />
           <span>{children}</span>
         </span>
       </motion.div>

@@ -7,7 +7,7 @@ import missionPhoto from '../../assets/about/mission.webp';
 import visionPhoto from '../../assets/about/vision.webp';
 import { SITE } from '../../config/site';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 
 // Slow, soft easing, like the rest of the About page.
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -29,7 +29,7 @@ function Title({ id, children, className = '', style }: { id: string; children: 
       initial="hide"
       whileInView="show"
       viewport={{ once: false, amount: 0.8 }}
-      className={`font-medium leading-none tracking-[-0.03em] text-black ${className}`}
+      className={`font-dm font-medium leading-none tracking-[-0.01em] text-black ${className}`}
       style={style}
     >
       <span className="block overflow-hidden pb-[0.12em]">

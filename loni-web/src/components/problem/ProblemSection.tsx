@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { TagBadge } from '../ui/TagBadge';
 
 const QUESTION_PILLS = [
   {
@@ -38,92 +39,64 @@ const QUESTION_PILLS = [
       </svg>
     ),
   },
-  {
-    id: 4,
-    text: 'I Need Help Getting To The Hospital.',
-    icon: (
-      <svg className="size-5 shrink-0 text-neutral-900" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 6v4M10 8h4M4 22h16M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18" />
-        <path d="M10 14h4v8h-4z" />
-      </svg>
-    ),
-  },
 ];
 
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * "The problem." Heading and tag on the left; the statement starts lower, at about a third of the
+ * width, then a rule and the three things mothers say. Spacing follows the 1440 design frame.
+ */
 export function ProblemSection() {
   return (
-    <section aria-labelledby="problem-title" className="px-5 pt-4 pb-16 sm:px-8 sm:pt-8 sm:pb-24 lg:pt-8 lg:pb-32">
-      <div className="mx-auto flex max-w-7xl flex-col justify-between gap-12 lg:flex-row lg:items-start lg:gap-16">
-        {/* Left Side: Title & Badge */}
+    <section aria-labelledby="problem-title" className="overflow-x-clip bg-white lg:-mx-3">
+      <div className="mx-auto grid max-w-[90rem] gap-10 px-5 pt-10 pb-20 sm:px-8 sm:pt-14 lg:grid-cols-[33.8%_1fr] lg:gap-0 lg:px-[3.4%] lg:pt-[clamp(2.5rem,4vw,3.5rem)] lg:pb-[clamp(6rem,13vw,12rem)]">
         <motion.div
           initial={{ opacity: 0, x: -30 }}
           whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: false, amount: 0.3 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-start gap-6 lg:w-5/12"
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.7, ease: EASE }}
+          className="flex flex-col items-start gap-5"
         >
           <h2
             id="problem-title"
-            className="text-4xl font-bold tracking-tight text-neutral-900 sm:text-5xl lg:text-[3.75rem] lg:leading-[1.1]"
+            className="font-dm text-[2.6rem] leading-[1.1] font-bold text-black sm:text-5xl lg:text-[clamp(3rem,4vw,3.6rem)]"
           >
-            The problem<span className="text-[#E2027A]">.</span>
+            The problem<span className="text-brand">.</span>
           </h2>
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8, rotate: -8 }}
-            whileInView={{ opacity: 1, scale: 1, rotate: -3.09 }}
-            viewport={{ once: false }}
-            transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.2 }}
-            whileHover={{ rotate: 0, scale: 1.05 }}
-            className="inline-flex items-center gap-[14px] rounded-full px-[17px] py-[10px] text-xs font-semibold text-white shadow-sm cursor-pointer sm:text-sm border-t border-r border-l border-b-0 border-dashed border-[#0C6800A3]"
-            style={{
-              backgroundColor: '#15B300',
-              borderWidth: '1px 1px 0px 1px',
-              borderStyle: 'dashed',
-              borderColor: '#0C6800A3',
-            }}
-          >
-            <span className="size-2 rounded-full bg-white shrink-0" />
-            <span>Loni exists for you</span>
-          </motion.div>
+          <TagBadge variant="green">Loni exists for you</TagBadge>
         </motion.div>
 
-        {/* Right Side: Description, Divider, & Pills */}
         <motion.div
           initial={{ opacity: 0, x: 30 }}
           whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: false, amount: 0.3 }}
-          transition={{ duration: 0.7, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col gap-8 lg:w-7/12 lg:pl-6"
+          viewport={{ once: true, amount: 0.3 }}
+          transition={{ duration: 0.7, delay: 0.15, ease: EASE }}
+          className="lg:pt-[clamp(6.5rem,10.5vw,9.5rem)]"
         >
-          <p className="text-xl font-semibold leading-relaxed text-neutral-900 sm:text-2xl lg:text-[1.65rem] lg:leading-[1.45]">
-            Pregnancy comes with questions and unexpected concerns. LONI brings the answers, support, and care you need closer, so you never have to figure it all out alone.
+          <p className="indent-[2.75em] font-dm text-[1.3rem] leading-[1.4] font-medium text-black sm:text-2xl lg:text-[clamp(1.45rem,1.88vw,1.7rem)] lg:leading-[1.3]">
+            Because pregnancy comes with questions and unexpected concerns. LONI brings the answers, support, and care you
+            need closer, so you never have to figure it all out alone.
           </p>
 
-          <hr className="border-t border-neutral-200" />
+          <hr className="mt-10 border-0 border-t border-[#E9EAEB] lg:mt-[3.6rem]" />
 
-          {/* Question Pills Grid */}
-          <div className="flex flex-wrap gap-3.5 sm:gap-4">
+          <ul className="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:gap-[14px] lg:mt-[2.5rem]">
             {QUESTION_PILLS.map((pill, index) => (
-              <motion.div
+              <motion.li
                 key={pill.id}
                 initial={{ opacity: 0, y: 20, scale: 0.92 }}
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                viewport={{ once: false }}
-                transition={{
-                  duration: 0.5,
-                  delay: 0.25 + index * 0.08,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                className="inline-flex items-center gap-2.5 rounded-full border border-neutral-900 bg-white px-5 py-3 text-sm font-semibold text-neutral-900 shadow-sm transition-all hover:bg-neutral-50 hover:shadow-md cursor-pointer sm:text-[15px]"
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: 0.25 + index * 0.08, ease: EASE }}
+                whileHover={{ y: -2 }}
+                className="inline-flex items-center gap-2.5 rounded-full border border-neutral-900 bg-white px-5 py-[15px] font-dm text-sm font-medium lg:text-base whitespace-nowrap text-black"
               >
                 {pill.icon}
                 <span>{pill.text}</span>
-              </motion.div>
+              </motion.li>
             ))}
-          </div>
+          </ul>
         </motion.div>
       </div>
     </section>

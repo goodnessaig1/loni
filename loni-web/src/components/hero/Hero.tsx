@@ -14,19 +14,6 @@ const rise = (delay: number, y = 30) => ({
   transition: { duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] as const },
 });
 
-/** The three strokes that "spark" off the end of "A Smoother" (77 × 108 in the design). */
-function Spark({ className = '' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 77 108" fill="none" className={className} aria-hidden="true">
-      <g stroke="currentColor" strokeWidth="3.6" strokeLinecap="round">
-        <path d="M19 2 2 76" />
-        <path d="M33 65 9 89" />
-        <path d="M75 85 13 106" />
-      </g>
-    </svg>
-  );
-}
-
 /**
  * Landing-page hero, built from the Figma frame "Frame 1707481249" (1418 × 885).
  *
@@ -41,7 +28,7 @@ export function Hero() {
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative overflow-hidden bg-blush lg:@container lg:-mt-14 lg:rounded-b-[23px]"
+      className="relative overflow-hidden bg-brand lg:@container lg:-mt-14 lg:rounded-b-[23px]"
     >
       <div className="relative lg:h-[max(62.41cqw,52rem)]">
         {/* Instagram / Support pills: (38, 96) */}
@@ -53,20 +40,19 @@ export function Hero() {
         <div className="relative z-20 px-4 pt-24 pb-12 font-inter sm:px-8 sm:pt-28 lg:absolute lg:top-[max(13rem,18.69cqw)] lg:left-[38px] lg:w-[589px] lg:p-0">
           <motion.p
             {...rise(0.2, 16)}
-            className="text-sm leading-[29px] font-semibold tracking-[-0.2px] text-blush-deep uppercase"
+            className="hidden text-sm leading-[29px] font-semibold tracking-[-0.2px] text-white uppercase lg:block"
           >
             Pregnancy - Birth - Postpartum
           </motion.p>
 
           <h1
             id="hero-title"
-            className="mt-2.5 text-[2.85rem] leading-[1.013] font-bold tracking-[-0.026em] text-black min-[400px]:text-[3.15rem] sm:text-[4.25rem] lg:text-[clamp(3.6rem,5.5cqw,4.875rem)]"
+            className="mt-0 text-[2.85rem] lg:mt-2.5 leading-[1.013] font-bold tracking-[-0.026em] text-white min-[400px]:text-[3.15rem] sm:text-[4.25rem] lg:text-[clamp(3.6rem,5.5cqw,4.875rem)]"
           >
-            <motion.span {...rise(0.3)} className="relative inline-block">
+            <motion.span {...rise(0.3)} className="block">
               A Smoother
-              <Spark className="absolute top-[-0.22em] left-[calc(100%+0.25em)] h-[1.385em] w-auto text-blush-deep" />
             </motion.span>
-            <motion.span {...rise(0.38)} className="block text-blush-deep">
+            <motion.span {...rise(0.38)} className="block">
               Motherhood
             </motion.span>
             <motion.span {...rise(0.46)} className="block">
@@ -76,13 +62,16 @@ export function Hero() {
 
           <motion.p
             {...rise(0.52, 20)}
-            className="mt-[21px] max-w-[488px] text-base leading-[29px] font-medium tracking-[-0.2px] text-slate-ink"
+            className="mt-[21px] max-w-[488px] text-base leading-[29px] font-medium tracking-[-0.2px] text-white/90"
           >
             Track, learn, stay connected, and get the support you need all in one place.
           </motion.p>
 
           <StoreButtons className="mt-[21px]" />
-          <Rating className="mt-[29px]" />
+          {/* The mobile design leaves the tagline and the rating out. */}
+          <div className="hidden lg:block">
+            <Rating className="mt-[29px]" />
+          </div>
         </div>
 
         {/* Artwork ("Frame 2147226883"): 931 × 1065 at (487, 33); she runs 213 px past the bottom. */}

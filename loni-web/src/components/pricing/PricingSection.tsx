@@ -7,14 +7,13 @@ import { PricingPanel } from './PricingPanel';
 const EASE = [0.22, 1, 0.36, 1] as const;
 const HEADING_LINES = ['Start free. Get more support', 'when you need it.'];
 const INTRO_LINES = [
-  'Every mother starts free. When you want more support —',
-  'more conversations, human nurses, priority help — LONI Plus',
-  'is there.',
+  'Every mother starts free. When you want more support, more',
+  'conversations, human nurses, LONI Plus is there.',
 ];
 
 /** Figma canvas of the desktop composition (1 design px = `--u`). */
 const W = 1484;
-const H = 1180;
+const H = 1242;
 
 export function PricingSection() {
   return (
@@ -33,7 +32,7 @@ export function PricingSection() {
             whileInView="show"
             viewport={{ once: false, amount: 0.6 }}
             variants={{ hide: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.3 } } }}
-            className="mt-7 text-[1.75rem] font-semibold leading-[1.3] tracking-[-0.02em] sm:text-4xl lg:absolute lg:left-[calc(var(--u)*52)] lg:top-[calc(var(--u)*171)] lg:mt-0 lg:text-[length:calc(var(--u)*49)] lg:leading-[calc(var(--u)*58)]"
+            className="mt-7 max-w-[13ch] font-dm text-[2.25rem] font-semibold leading-[1.3] sm:max-w-none sm:text-4xl lg:max-w-none lg:absolute lg:left-[calc(var(--u)*52)] lg:top-[calc(var(--u)*171)] lg:mt-0 lg:text-[length:calc(var(--u)*49)] lg:leading-[calc(var(--u)*58)]"
           >
             {HEADING_LINES.map((line, i) => (
               <span key={line}>
@@ -66,7 +65,7 @@ export function PricingSection() {
             ))}
           </motion.p>
 
-          <PricingPanel className="mt-10 lg:absolute lg:left-[calc(var(--u)*148)] lg:top-[calc(var(--u)*353)] lg:mt-0 lg:h-[calc(var(--u)*768)] lg:w-[calc(var(--u)*1194)] lg:text-[length:calc(var(--u)*15)]" />
+          <PricingPanel className="mt-10 lg:absolute lg:left-[calc(var(--u)*148)] lg:top-[calc(var(--u)*353)] lg:mt-0 lg:h-[calc(var(--u)*830)] lg:w-[calc(var(--u)*1194)] lg:text-[length:calc(var(--u)*15)]" />
 
           {/* Reserves the canvas height on desktop (everything above is absolutely positioned). */}
           <div className="hidden lg:block" style={{ aspectRatio: `${W} / ${H}` }} aria-hidden="true" />

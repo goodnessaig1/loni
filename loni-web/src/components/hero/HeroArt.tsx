@@ -20,8 +20,8 @@ const MotionImage = motion.create(Image);
 const W = 931;
 const u = (px: number) => `${(px / W) * 100}cqw`;
 
-const PINK = '#FFAACB';
-const GRADIENT = 'linear-gradient(180deg, #FDA6C8 0%, #FA88B3 100%)';
+const PINK = '#F3AECA';
+const GRADIENT = 'linear-gradient(180deg, #F4B0CC 0%, #EC98BB 100%)';
 
 type Shape = { w: number; h: number; top: number; left: number; r: number; rot: number; fill: string; opacity?: number };
 

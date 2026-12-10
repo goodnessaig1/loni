@@ -8,7 +8,7 @@ export function NurseHero() {
     <RoleHero
       id="nurse-hero"
       tag="For Nurses"
-      heading={['Your 5 minutes can make a', 'difference, and earn you money.']}
+      heading={['Just a call, but can save the day.']}
       intro={[
         'LONI instantly connects mothers with verified and experienced nurses through voice calls, giving them',
         'access to human support when an AI answer isn’t enough.',
@@ -18,6 +18,7 @@ export function NurseHero() {
       secondary={{ label: 'How it works', href: SITE.nurseHowItWorksHref }}
       layout="bottom"
       focusX="58%"
+      focusY="0%"
     />
   );
 }

@@ -8,7 +8,7 @@ import avatar3 from '../../assets/drivers/avatars/avatar-3.svg';
 import avatar4 from '../../assets/drivers/avatars/avatar-4.svg';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { CountUp } from '../pricing/CountUp';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 import { TagBadge } from '../ui/TagBadge';
 import { WordReveal } from '../drivers/WordReveal';
 
@@ -94,7 +94,7 @@ function Stat() {
     >
       <p className="text-neutral-500">Trusted by over</p>
       <p className="mt-[0.7em] flex items-baseline gap-[0.75em]">
-        <span className="text-[2.3em] font-light leading-none tracking-[-0.02em] text-black">
+        <span className="font-dm text-[2.3em] font-normal leading-none text-black">
           <CountUp value={20} duration={2.4} />+
         </span>
         <span className="text-neutral-500">clients across states</span>
@@ -124,7 +124,7 @@ function ValueCard({
       className={`flex flex-col justify-between rounded-[1.75em] bg-neutral-50 px-[1.9em] pb-[2em] pt-[1.95em] ${className}`}
       style={style}
     >
-      <h3 className="text-[1.5em] font-medium leading-[1.25] text-black">
+      <h3 className="font-dm text-[1.5em] font-medium leading-[1.25] text-black">
         {card.title.map((line) => (
           <span key={line}>
             <span className="lg:block lg:whitespace-nowrap">{line}</span>{' '}
@@ -208,7 +208,7 @@ function DesktopLayout({ props }: { props: WhySectionProps }) {
         as="h2"
         id={props.titleId}
         lines={props.statement}
-        className="font-medium tracking-[-0.01em] text-black"
+        className="font-dm font-medium text-black"
         style={at(...c.statement, { fontSize: px(c.statementSize), lineHeight: px(c.statementLh) })}
       />
 
@@ -237,7 +237,7 @@ function StackedLayout({ props }: { props: WhySectionProps }) {
         as="h2"
         id={props.titleId}
         lines={props.statement}
-        className="mt-8 text-[1.65rem] font-medium leading-[1.35] tracking-[-0.01em] text-black sm:text-[1.9rem]"
+        className="mt-8 font-dm text-[1.65rem] font-medium leading-[1.35] text-black sm:text-[1.9rem]"
       />
 
       <div className="mt-8 text-[1rem]">

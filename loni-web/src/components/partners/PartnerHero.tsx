@@ -8,7 +8,7 @@ export function PartnerHero() {
     <RoleHero
       id="partner-hero"
       tag="For Partners & Family"
-      heading={['We know she matters', 'to you. Stay close to', 'her journey.']}
+      heading={['Stay close to her', 'journey.']}
       intro={[
         'Pregnancy is a journey you don’t have to watch from the',
         'sidelines. Stay connected, support her milestones and be',

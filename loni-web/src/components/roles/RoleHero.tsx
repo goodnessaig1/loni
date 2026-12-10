@@ -37,6 +37,8 @@ interface Props {
   layout?: 'top' | 'bottom' | 'split';
   /** Horizontal focus of the photo when it is cropped on narrow screens (CSS `background-position-x`). */
   focusX?: string;
+  /** Vertical focus of the photo on desktop, where the hero is wider than the photo (`background-position-y`). */
+  focusY?: string;
   /** Extra content, e.g. the driver hero's trip card. */
   children?: ReactNode;
 }
@@ -63,6 +65,7 @@ export function RoleHero({
   lightCta,
   layout = 'top',
   focusX = '38%',
+  focusY = 'center',
   children,
 }: Props) {
   const titleId = `${id}-title`;
@@ -75,7 +78,7 @@ export function RoleHero({
       whileInView={{ opacity: 1, scale: 1, y: 0 }}
       viewport={{ once: false, amount: 0.8 }}
       transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-      className="inline-flex h-[2.3em] items-center rounded-full border-x border-white bg-black px-[2.05em] text-[0.85em] font-bold"
+      className="inline-flex h-[2.3em] items-center rounded-full border-x border-white bg-black px-[2.05em] font-dm text-[0.85em] font-semibold"
     >
       {tag}
     </motion.span>
@@ -88,8 +91,8 @@ export function RoleHero({
       initial="hide"
       whileInView="show"
       viewport={{ once: false, amount: 0.6 }}
-      className={`mt-[0.9em] font-semibold leading-none tracking-[-0.03em] sm:max-w-[30rem] lg:mt-[0.9em] lg:max-w-none lg:text-[3.87em] lg:leading-[0.95] lg:tracking-[-0.035em] ${
-        top ? 'max-w-[15.6rem] text-[2.9rem]' : split ? 'max-w-[19rem] text-[3.1rem]' : 'max-w-[21rem] text-[2.35rem]'
+      className={`mt-[0.9em] font-dm font-semibold leading-[1.1] sm:max-w-[30rem] lg:mt-[0.75em] lg:max-w-none lg:text-[3.47em] lg:leading-[1.1] ${
+        top ? 'max-w-[15.6rem] text-[2.9rem]' : split ? 'max-w-[19rem] text-[3.1rem]' : 'max-w-[21rem] text-[3rem]'
       }`}
     >
       {heading.map((line, i) => (
@@ -132,7 +135,7 @@ export function RoleHero({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: false, amount: 0.6 }}
       transition={{ duration: 0.7, delay: 0.55, ease: EASE }}
-      className={`flex flex-col items-start gap-[0.5em] lg:flex-row ${split ? 'mt-[1.8em] lg:mt-[1.2em]' : 'mt-[2.4em]'}`}
+      className={`flex flex-col items-start gap-[0.5em] font-dm lg:flex-row ${split ? 'mt-[1.8em] lg:mt-[1.2em]' : 'mt-[2.4em]'}`}
     >
       {secondary && (
         <a
@@ -180,7 +183,7 @@ export function RoleHero({
     <MotionConfig reducedMotion="user">
       <section
         aria-labelledby={titleId}
-        className="relative flex min-h-[45.6rem] flex-col overflow-hidden rounded-b-[1.5rem] bg-black md:min-h-[52rem] lg:-mt-14 lg:min-h-[max(44rem,calc(100svh_-_1.5rem))] lg:rounded-b-[28px] lg:pt-14"
+        className="relative flex min-h-[45.6rem] flex-col overflow-hidden rounded-b-[1.5rem] bg-black md:min-h-[52rem] lg:-mt-14 lg:min-h-[max(40rem,55.5vw)] lg:rounded-b-[28px] lg:pt-14"
       >
         <motion.div
           aria-hidden="true"
@@ -188,11 +191,11 @@ export function RoleHero({
           whileInView={{ scale: 1, opacity: 1 }}
           viewport={{ once: false, amount: 0.3 }}
           transition={{ duration: 1.6, ease: EASE }}
-          className="absolute inset-0 bg-cover bg-no-repeat"
+          className="absolute inset-0 bg-cover bg-no-repeat [background-position:var(--focus-x)_center] lg:[background-position:var(--focus-x)_var(--focus-y)]"
           style={{
             backgroundImage: `${VIGNETTE}, url(${photo})`,
-            backgroundPosition: `var(--focus-x) center`,
             ['--focus-x' as string]: focusX,
+            ['--focus-y' as string]: focusY,
           }}
         />
 
@@ -215,7 +218,7 @@ export function RoleHero({
           ) : (
             <div
               className={
-                top ? 'lg:absolute lg:left-[3.5%] lg:top-[21.2%]' : 'lg:absolute lg:bottom-[8.9%] lg:left-[2.65%]'
+                top ? 'lg:absolute lg:left-[3.5%] lg:top-[21.2%]' : 'lg:absolute lg:bottom-[5.6%] lg:left-[2.65%]'
               }
             >
               {pill}

@@ -10,11 +10,20 @@ import { Feature, Price } from './PlanParts';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+/**
+ * Plan prices as shown in the design. Keep them in step with the backend
+ * (backend-new/app/modules/subscriptions/service.py) before launch.
+ */
+export const PLUS_PRICES = [
+  { amount: 2850, suffix: '/ monthly' },
+  { amount: 3900, suffix: '/ per month' },
+] as const;
+
 const FREE_FEATURES = ['AI Nurse — limited daily questions', 'Pregnancy Journey Tracker', 'Daily pregnancy tips'];
 const PLUS_FEATURES = [
   '7 Days free trial',
   'Unlimited Loni AI conversations',
-  'Priority Emergency ride dispatch',
+  'Talk to a nurse',
   'Personalized pregnancy insights',
   'Unlimited personalized nutrition plans',
   'and many more',
@@ -84,13 +93,15 @@ function PlusPlan() {
       <h3 className="mt-[1.15em] text-[1.6em] font-semibold leading-[1.3]">LONI Plus</h3>
       <p className="mt-[0.9em] leading-[1.4] text-neutral-800 lg:max-w-[18em]">More support, exactly when you need it.</p>
 
-      <div className="mt-[0.8em]">
-        <Price fadedClass="text-neutral-300">
-          <CountUp value={5900} />
-        </Price>
+      <div className="mt-[0.8em] flex flex-col gap-[1.1em]">
+        {PLUS_PRICES.map(({ amount, suffix }) => (
+          <Price key={suffix} fadedClass="text-neutral-300" suffix={suffix}>
+            <CountUp value={amount} />
+          </Price>
+        ))}
       </div>
 
-      <hr className="mt-[2.5em] border-0 border-t border-neutral-300 lg:w-[28.5em]" />
+      <hr className="mt-[2em] border-0 border-t border-neutral-300 lg:w-[28.5em]" />
       <h4 className="mt-[1.8em] text-[0.97em] font-semibold">All Starter features, plus:</h4>
       <ul className="mt-[1.27em] flex flex-col gap-[1.13em] text-[0.97em] text-neutral-800">
         {PLUS_FEATURES.map((f, i) => (

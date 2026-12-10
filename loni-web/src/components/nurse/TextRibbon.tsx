@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { archivoNarrow } from '../../lib/fonts';
+import { dmSans } from '../../lib/fonts';
 import { motion, useAnimationFrame, useInView, useReducedMotion } from 'framer-motion';
 
 const PHRASE = 'Connecting you to a caring human voice...    ';
-const FONT = `${archivoNarrow.style.fontFamily}, "Arial Narrow", sans-serif`;
+const FONT = `${dmSans.style.fontFamily}, system-ui, sans-serif`;
 
 interface Props {
   /** Centre line of the ribbon (SVG path data, in `viewBox` units). */
@@ -34,7 +34,7 @@ export function TextRibbon({ d, viewBox, strokeWidth, fontSize, speed = 70, colo
   const inView = useInView(svgRef, { margin: '200px' });
   const reduceMotion = useReducedMotion();
 
-  // Needs the condensed face loaded, otherwise the phrase is measured in the fallback font.
+  // Needs the face loaded, otherwise the phrase is measured in the fallback font.
   useEffect(() => {
     let cancelled = false;
     const measure = () => {
@@ -43,7 +43,7 @@ export function TextRibbon({ d, viewBox, strokeWidth, fontSize, speed = 70, colo
       if (!cancelled && period && length) setLayout({ period, repeats: Math.ceil(length / period) + 2 });
     };
     const fonts = document.fonts;
-    if (fonts?.load) fonts.load(`700 ${fontSize}px ${archivoNarrow.style.fontFamily}`).then(measure, measure);
+    if (fonts?.load) fonts.load(`600 ${fontSize}px ${dmSans.style.fontFamily}`).then(measure, measure);
     else measure();
     return () => {
       cancelled = true;
@@ -57,7 +57,7 @@ export function TextRibbon({ d, viewBox, strokeWidth, fontSize, speed = 70, colo
     textPathRef.current?.setAttribute('startOffset', offset.toFixed(2));
   });
 
-  const textStyle = { fontFamily: FONT, fontWeight: 700, fontSize } as const;
+  const textStyle = { fontFamily: FONT, fontWeight: 600, fontSize } as const;
 
   return (
     <motion.svg

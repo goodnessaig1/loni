@@ -8,7 +8,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 const DESCRIPTION_LINES = [
   'LONI combines AI guidance, human nurse support, trusted',
-  'people, and transportation in one experience, from pregnancy',
+  'people in one experience, from pregnancy',
   'through postpartum.',
 ];
 
@@ -28,7 +28,6 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: 'For Partners & Family', to: '/partners' },
       { label: 'For Nurses', to: '/nurses' },
-      { label: 'For Drivers', to: '/drivers' },
     ],
   },
   {

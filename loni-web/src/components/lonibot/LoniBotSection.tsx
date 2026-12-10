@@ -9,7 +9,7 @@ import { TagBadge } from '../ui/TagBadge';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-const BANNER_ALT = "LONI Bot AI interface on phone showing 'What's on your mind today?'";
+const BANNER_ALT = "LONI AI companion on a phone showing 'What's on your mind today?'";
 
 /**
  * "Used and Tested by 1,000 People": plain avatars + bold text, sitting in the white notch cut into the
@@ -73,7 +73,7 @@ function StatCard({ mobile = false, className = '' }: { mobile?: boolean; classN
       </div>
 
       <p className="leading-[1.4]" style={{ maxWidth: u(24, 62) }}>
-        LONI Bot helps understanding common symptoms and what to watch for.
+        LONI AI helps understanding common symptoms and what to watch for.
       </p>
     </motion.div>
   );
@@ -86,18 +86,18 @@ export function LoniBotSection() {
         aria-labelledby="lonibot-title"
         className="relative overflow-hidden bg-white text-neutral-900 lg:-mx-3"
       >
-        <div className="mx-auto max-w-[90rem] px-5 py-16 sm:px-8 sm:py-20 lg:px-14 lg:py-24">
+        <div className="mx-auto max-w-[90rem] px-5 py-16 sm:px-8 sm:py-20 lg:px-[3.4%] lg:pt-0 lg:pb-[clamp(4rem,6vw,6rem)]">
           {/* Header grid */}
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_1fr] lg:items-end lg:gap-12">
+          <div className="grid gap-8 lg:grid-cols-[61.5%_1fr] lg:items-start lg:gap-0">
             <div>
-              <TagBadge variant="green">LONI Bot</TagBadge>
+              <TagBadge variant="green">LONI AI</TagBadge>
               <motion.h2
                 id="lonibot-title"
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: false, amount: 0.4 }}
                 transition={{ duration: 0.7, delay: 0.1, ease: EASE }}
-                className="mt-6 text-[2.25rem] font-bold leading-[1.18] tracking-tight text-neutral-950 sm:text-4xl lg:text-[2.85rem] lg:leading-[1.2]"
+                className="mt-6 font-dm text-[2.25rem] font-bold leading-[1.2] text-black sm:text-4xl lg:mt-7 lg:max-w-[43rem] lg:text-[clamp(2.4rem,3.05vw,2.75rem)] lg:leading-[1.33]"
               >
                 We provide an AI companion for the questions that can&apos;t wait.
               </motion.h2>
@@ -108,9 +108,9 @@ export function LoniBotSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: false, amount: 0.4 }}
               transition={{ duration: 0.7, delay: 0.2, ease: EASE }}
-              className="flex flex-col gap-6 lg:pb-1"
+              className="flex flex-col gap-6 lg:pt-[4.6rem]"
             >
-              <p className="max-w-[32rem] text-base leading-[1.75] text-neutral-600 sm:text-lg">
+              <p className="max-w-[30.5rem] font-inter text-base leading-[1.85] text-neutral-800">
                 Loni is here whenever a question comes to mind, day or night. It offers support and guidance so you can
                 feel less alone with the uncertainty.
               </p>
@@ -118,13 +118,13 @@ export function LoniBotSection() {
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  className="inline-flex items-center rounded-full border border-neutral-800 bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 shadow-sm transition-all hover:bg-neutral-900 hover:text-white"
+                  className="inline-flex items-center rounded-full border border-neutral-800 bg-white px-6 py-3.5 font-dm text-sm font-semibold text-black transition-colors hover:bg-black hover:text-white"
                 >
                   Pregnancy Questions
                 </button>
                 <button
                   type="button"
-                  className="inline-flex items-center rounded-full border border-neutral-800 bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 shadow-sm transition-all hover:bg-neutral-900 hover:text-white"
+                  className="inline-flex items-center rounded-full border border-neutral-800 bg-white px-6 py-3.5 font-dm text-sm font-semibold text-black transition-colors hover:bg-black hover:text-white"
                 >
                   Daily Support
                 </button>
@@ -138,7 +138,7 @@ export function LoniBotSection() {
             whileInView={{ opacity: 1, y: 0, scale: 1 }}
             viewport={{ once: false, amount: 0.25 }}
             transition={{ duration: 0.8, delay: 0.15, ease: EASE }}
-            className="mt-12 lg:mt-16"
+            className="mt-12 lg:mt-[3.4rem]"
           >
             {/* < lg: the design's own taller crop (its rounded corners and notch are in the image); the stat
                 card sits on the photo and the badge in the notch. */}

@@ -7,7 +7,7 @@ import { SITE } from '../../config/site';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { ArrowPillButton } from '../ui/ArrowPillButton';
 import { TagBadge } from '../ui/TagBadge';
-import { px } from '../showcase/designUnits';
+import { px } from '../ui/designUnits';
 import { NurseCardStack } from './NurseCardStack';
 import { TextRibbon } from './TextRibbon';
 import { DESKTOP_RIBBON, MOBILE_RIBBON } from './ribbonPath';
@@ -41,7 +41,7 @@ function Heading({ className = '', style }: { className?: string; style?: CSSPro
       initial="hide"
       whileInView="show"
       viewport={{ once: false, amount: 0.6 }}
-      className={`font-semibold tracking-[-0.02em] text-black ${className}`}
+      className={`font-dm font-semibold text-black ${className}`}
       style={style}
     >
       {HEADING_LINES.map((line, i) => (
@@ -128,7 +128,7 @@ function DesktopLayout() {
       className="@container relative mx-auto w-full max-w-[1624px] [--u:calc(100cqw/1624)]"
       style={{ aspectRatio: `${W} / ${H}` }}
     >
-      <TextRibbon d={DESKTOP_RIBBON} viewBox={`0 0 ${W} ${H}`} strokeWidth={74} fontSize={36} speed={70} />
+      <TextRibbon d={DESKTOP_RIBBON} viewBox={`0 0 ${W} ${H}`} strokeWidth={74} fontSize={31} speed={70} />
 
       <div style={at(58, 150)}>
         <TagBadge variant="green">Nurse Support</TagBadge>
@@ -166,7 +166,7 @@ function StackedLayout() {
       <Pills className="mt-7 gap-3 text-[15px]" />
 
       <div className="relative mx-auto mt-12 aspect-[400/500] w-full max-w-[26rem]">
-        <TextRibbon d={MOBILE_RIBBON} viewBox="0 0 400 500" strokeWidth={44} fontSize={24} speed={50} />
+        <TextRibbon d={MOBILE_RIBBON} viewBox="0 0 400 500" strokeWidth={44} fontSize={20} speed={50} />
         <div className="absolute left-[27%] top-[9%] aspect-[393/727] w-[57%]">
           <NurseCardStack />
         </div>
