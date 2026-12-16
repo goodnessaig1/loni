@@ -16,7 +16,7 @@ import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
 import { Reveal } from '../../components/motion';
 import { useVerifyEmail, useResendOtp, useAuth } from '../../hooks/useAuth';
-import { getPostAuthRoute } from '../../lib/driverOnboarding';
+import { getPostAuthRoute } from '../../lib/postAuthRoute';
 import { useEffect } from 'react';
 
 export default function VerifyScreen() {
@@ -35,15 +35,22 @@ export default function VerifyScreen() {
 
   const handleCodeChange = (text: string, index: number) => {
     // Only allow numbers
-    const newText = text.replace(/[^0-9]/g, '');
+    const digits = text.replace(/[^0-9]/g, '');
 
-    const newCode = [...code];
-    newCode[index] = newText;
-    setCode(newCode);
+    // A pasted or autofilled code (iOS offers the one from Mail) arrives in one box as several digits:
+    // spread it across the boxes from here. A single digit just fills this box.
+    const spread = digits.length > 1 ? digits.slice(0, 4 - index).split('') : [digits];
+    // Functional update: quick typing must not overwrite a digit with a stale copy of the code.
+    setCode((prev) => {
+      const next = [...prev];
+      spread.forEach((d, i) => { next[index + i] = d; });
+      return next;
+    });
 
-    // Auto-advance to next input
-    if (newText && index < 3) {
-      inputs.current[index + 1]?.focus();
+    // Auto-advance past what was filled
+    if (digits) {
+      const target = Math.min(index + spread.length, 3);
+      if (target !== index) inputs.current[target]?.focus();
     }
   };
 
@@ -51,9 +58,11 @@ export default function VerifyScreen() {
     // Handle backspace to go to previous input
     if (e.nativeEvent.key === 'Backspace' && !code[index] && index > 0) {
       inputs.current[index - 1]?.focus();
-      const newCode = [...code];
-      newCode[index - 1] = '';
-      setCode(newCode);
+      setCode((prev) => {
+        const next = [...prev];
+        next[index - 1] = '';
+        return next;
+      });
     }
   };
 
@@ -66,16 +75,26 @@ export default function VerifyScreen() {
         return;
       }
 
-      await verifyEmail({
+      const res = await verifyEmail({
         email,
         otp: code.join(''),
         type: 'email_verification'
       });
 
+      // The backend only signs in when the code really matched. An email that is already verified gets a
+      // plain success without a token: send them to sign in with their password.
+      if (!res?.data?.token) {
+        alert('Your email is already verified. Please sign in.');
+        router.replace('/(auth)/login');
+        return;
+      }
+
       // Navigation is handled by the useEffect above when user context updates
     } catch (error: any) {
       console.error('Verification failed:', error.response?.data || error.message);
-      alert(error.response?.data?.error || 'Verification failed');
+      // error.message carries the server's message, including the 429 "Too many wrong codes" one.
+      alert(error?.message || 'Verification failed');
+      if (error?.response?.status === 429) setCode(['', '', '', '']);
     }
   };
 
@@ -117,7 +136,11 @@ export default function VerifyScreen() {
                     ref={(ref) => { inputs.current[index] = ref; }}
                     style={[styles.boxInput, digit ? styles.boxInputFilled : null]}
                     keyboardType="number-pad"
-                    maxLength={1}
+                    // Room for a whole pasted code; handleCodeChange spreads it across the boxes.
+                    maxLength={4}
+                    // Lets iOS / Android offer the emailed code above the keyboard.
+                    textContentType={index === 0 ? 'oneTimeCode' : 'none'}
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
                     value={digit}
                     onChangeText={(text) => handleCodeChange(text, index)}
                     onKeyPress={(e) => handleKeyPress(e, index)}

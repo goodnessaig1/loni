@@ -42,7 +42,15 @@ def enrich_user_data(user: User) -> dict:
         "pregnancy_week": user.pregnancy_week,
         "pregnancy_start_date": user.pregnancy_start_date.isoformat() if user.pregnancy_start_date else None,
         "baby_age": user.baby_age,
+        "edd": user.edd.isoformat() if getattr(user, "edd", None) else None,
+        "edd_latest": user.edd_latest.isoformat() if getattr(user, "edd_latest", None) else None,
+        "edd_method": getattr(user, "edd_method", None),
+        "birth_recorded_at": user.birth_recorded_at.isoformat() if getattr(user, "birth_recorded_at", None) else None,
+        "birth_date": user.birth_date.isoformat() if getattr(user, "birth_date", None) else None,
     }
+    status_now = user.status.value if user.status else None
+    # Pregnancy set-up is done once LONI knows when the baby is due (older accounts: when it knows the week).
+    user_data["pregnancy_setup_complete"] = status_now == "pregnant" and bool(getattr(user, "edd", None) or user.pregnancy_start_date)
 
     if user.user_type and user.user_type.value == 'nurse' and hasattr(user, 'nurse_profile') and user.nurse_profile:
         user_data["nurse_profile"] = {

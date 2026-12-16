@@ -1,7 +1,12 @@
 """Shared fixtures: an in-memory SQLite database and an ASGI client that authenticates as a chosen user."""
 import itertools
+import os
+
+# Ride dispatch is off in the MVP but the code stays tested so it can be switched back on.
+os.environ.setdefault("RIDES_ENABLED", "true")
 
 import httpx
+from sqlalchemy.orm import selectinload
 from fastapi import Request
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -19,6 +24,7 @@ import app.modules.calls.models  # noqa: F401
 import app.modules.care.models  # noqa: F401
 import app.modules.checkins.models  # noqa: F401
 import app.modules.knowledge.models  # noqa: F401
+import app.modules.maternal.models  # noqa: F401
 import app.modules.subscriptions.models  # noqa: F401
 import app.modules.community.models  # noqa: F401
 import app.modules.driver_training.models  # noqa: F401
@@ -102,7 +108,9 @@ async def client_for(session_factory):
             # Each client carries its own user, so tests can interleave several people's requests
             # (or fire them concurrently) and each is authenticated as the right one.
             async with session_factory() as s:
-                return await s.get(User, request.headers.get("x-test-user", user.id))
+                # Same eager loads as the real get_current_user, so /users/me can read the profiles.
+                return await s.get(User, request.headers.get("x-test-user", user.id),
+                                   options=[selectinload(User.nurse_profile), selectinload(User.driver_profile)])
 
         fastapi_app.dependency_overrides[get_db] = _db
         fastapi_app.dependency_overrides[get_current_user] = _me

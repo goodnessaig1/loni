@@ -48,6 +48,8 @@ export default function RegisterScreen() {
             email: values.email,
             password: values.password,
             phone: values.phone,
+            // This app signs up nurses only: the account starts as a pending nurse until reviewed.
+            userType: 'nurse',
           } as any);
 
           router.push({ pathname: '/(auth)/verify', params: { email: values.email } } as any);
@@ -103,7 +105,7 @@ export default function RegisterScreen() {
                   <TextInput 
                     placeholder="Sarahchen@example.com" 
                     style={[styles.input, touched.email && errors.email && styles.inputError]} 
-                    keyboardType="email-address" 
+                    keyboardType="email-address" autoCorrect={false} autoComplete="email" 
                     autoCapitalize="none"
                     onChangeText={handleChange('email')}
                     onBlur={handleBlur('email')}
@@ -181,7 +183,7 @@ export default function RegisterScreen() {
                       {values.agreedToTerms && <View style={styles.radioInner} />}
                     </View>
                     <HelixaText style={styles.checkboxText}>
-                      I agree to the <HelixaText style={styles.pinkLink} onPress={() => {}}>Terms of Service</HelixaText> and <HelixaText style={styles.pinkLink} onPress={() => {}}>Privacy Policy</HelixaText>
+                      I agree to the <HelixaText style={styles.pinkLink} onPress={() => router.push('/legal/terms' as any)}>Terms of Service</HelixaText> and <HelixaText style={styles.pinkLink} onPress={() => router.push('/legal/privacy' as any)}>Privacy Policy</HelixaText>
                     </HelixaText>
                   </TouchableOpacity>
                   {touched.agreedToTerms && errors.agreedToTerms && <Text style={styles.errorText}>{errors.agreedToTerms as string}</Text>}

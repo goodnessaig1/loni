@@ -10,7 +10,8 @@ import {
   Text,
   TouchableOpacity
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import Toast from 'react-native-toast-message';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -20,14 +21,27 @@ import { Button } from '../../components/Button';
 import { UploadBox } from '../../components/UploadBox';
 import { Reveal, PressableScale } from '../../components/motion';
 
-import { useUploadDocument, useCompleteNurseProfile } from '../../hooks/useAuth';
+import { useAuth, useUploadDocument, useCompleteNurseProfile } from '../../hooks/useAuth';
 
 type Gender = 'Female' | 'Male' | null;
 
 export default function CompleteProfileNurseScreen() {
-  const [gender, setGender] = useState<Gender>('Female');
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [yearsExperience, setYearsExperience] = useState('');
+  // Set when staff asked for changes to the application (application_changes_requested push).
+  // `review` is 'rejected' or 'changes_requested' when the reviewer sent the application back (see postAuthRoute).
+  const params = useLocalSearchParams<{ reason?: string; review?: string }>();
+  const { user, logoutUser } = useAuth();
+  const sentBack = user?.review?.state === 'rejected' || user?.review?.state === 'changes_requested';
+  const reason = params.reason || (sentBack ? user?.review?.reason ?? '' : '');
+  const reasonTitle = (params.review ?? user?.review?.state) === 'rejected'
+    ? 'Your application was not approved' : 'Changes requested';
+  // Sent back for changes, she starts from what she submitted rather than an empty form.
+  const submitted = (user as any)?.nurse_profile;
+  const submittedDocs = submitted?.verification_documents ?? {};
+  const [gender, setGender] = useState<Gender>(submittedDocs.gender === 'Male' ? 'Male' : 'Female');
+  const [licenseNumber, setLicenseNumber] = useState<string>(submittedDocs.licenseNumber ?? '');
+  const [yearsExperience, setYearsExperience] = useState<string>(
+    submitted?.years_of_experience != null ? String(submitted.years_of_experience) : ''
+  );
   
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string>('photo.jpg');
@@ -70,8 +84,11 @@ export default function CompleteProfileNurseScreen() {
       await completeProfile(formData);
       
       router.push('/(auth)/review-profile-nurse'); 
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to complete profile', error);
+      // The upload can fail on a weak connection or be refused by the server: say so instead of
+      // silently re-enabling the button.
+      Toast.show({ type: 'error', text1: 'Could not submit your profile', text2: error?.message || 'Please try again.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -90,12 +107,18 @@ export default function CompleteProfileNurseScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex1}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           
-          <Pressable onPress={() => router.back()} style={styles.backButton}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : logoutUser())} style={styles.backButton}>
             <Feather name="chevron-left" size={28} color="black" />
           </Pressable>
 
           <Reveal index={0}>
             <CalText style={styles.heading}>Complete Your Profile</CalText>
+            {reason ? (
+              <View style={styles.reasonBox}>
+                <HelixaText style={styles.reasonTitle} weight="bold">{reasonTitle}</HelixaText>
+                <HelixaText style={styles.reasonText}>{reason}</HelixaText>
+              </View>
+            ) : null}
           </Reveal>
 
           <Reveal index={1}>
@@ -197,6 +220,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 16,
     paddingBottom: 40,
+  },
+  reasonBox: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  reasonTitle: {
+    fontSize: 14,
+    color: '#92400E',
+    marginBottom: 4,
+  },
+  reasonText: {
+    fontSize: 14,
+    color: '#78350F',
   },
   backButton: {
     width: 40,

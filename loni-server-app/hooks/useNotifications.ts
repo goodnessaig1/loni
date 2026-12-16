@@ -7,8 +7,7 @@ export const notificationKeys = {
 };
 
 /**
- * Live-updated via the WebSocket (lib/partnerEvents.ts invalidates this on
- * every relevant event). The interval here is just a safety net.
+ * Refetched every few minutes as a safety net; the screen also refetches when opened.
  */
 export const useNotifications = () => {
   const { user } = useAuth();

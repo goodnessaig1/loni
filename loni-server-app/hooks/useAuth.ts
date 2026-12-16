@@ -151,18 +151,3 @@ export const useCompleteNurseProfile = () => {
     }
   });
 };
-
-export const useCompleteDriverProfile = () => {
-  const { refreshUser } = useAuth();
-  return useMutation({
-    mutationFn: async (formData: FormData) => {
-      const res = await apiClient.post('/users/profile/driver', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-      await refreshUser();
-      return res.data;
-    }
-  });
-};

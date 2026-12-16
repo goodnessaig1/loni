@@ -76,13 +76,17 @@ export default function HistoryScreen() {
             ) : (
               <View style={styles.missedBanner}>
                 <View style={styles.missedIconBox}>
-                  <Feather name="phone-missed" size={18} color="#FFFFFF" />
+                  <Feather name={selectedCall.status === 'not_connected' ? 'phone-off' : 'phone-missed'} size={18} color="#FFFFFF" />
                 </View>
                 <View>
                   <HelixaText style={styles.missedBannerTitle} weight="bold">
-                    Missed Call
+                    {selectedCall.status === 'not_connected' ? "Call Didn't Connect" : 'Missed Call'}
                   </HelixaText>
-                  <HelixaText style={styles.missedBannerSubtitle}>You missed this support request</HelixaText>
+                  <HelixaText style={styles.missedBannerSubtitle}>
+                    {selectedCall.status === 'not_connected'
+                      ? 'You answered, but the call could not connect'
+                      : 'You missed this support request'}
+                  </HelixaText>
                 </View>
               </View>
             )}
@@ -163,9 +167,9 @@ export default function HistoryScreen() {
                         <HelixaText style={styles.callerName} weight="bold">
                           {call.name}
                         </HelixaText>
-                        {call.status === 'missed' && (
+                        {call.status !== 'completed' && (
                           <View style={styles.missedBadge}>
-                            <HelixaText style={styles.missedText}>Missed</HelixaText>
+                            <HelixaText style={styles.missedText}>{call.status === 'not_connected' ? "Didn't connect" : 'Missed'}</HelixaText>
                           </View>
                         )}
                       </View>

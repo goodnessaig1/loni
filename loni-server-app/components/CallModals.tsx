@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, AppState } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, AppState, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
@@ -11,8 +11,10 @@ import { useCall } from '../hooks/useCall';
 import { startCallAudioSession, stopCallAudioSession } from '../lib/audioSession';
 import { stopCallForegroundService } from '../lib/callForegroundService';
 import { startRingback, stopRingback, startRingtone, stopRingtone } from '../lib/callTones';
+import { weekLabel } from '../lib/pregnancy';
 import { useMicGate } from '../lib/micPermission';
 import { router } from 'expo-router';
+import { queryClient } from '../lib/queryClient';
 import { reportCallProblem } from '../lib/callReport';
 import { callSoundsEnabled } from '../lib/localPrefs';
 import { cdnImage } from '../lib/cdnImage';
@@ -43,7 +45,6 @@ function useCallLogger() {
 export const CallModals = () => {
   const isIncoming = useCallStore((s) => s.isIncoming);
   const isOutgoing = useCallStore((s) => s.isOutgoing);
-  const kind = useCallStore((s) => s.kind);
   const isActive = useCallStore((s) => s.isActive);
   const status = useCallStore((s) => s.status);
   const remoteParticipant = useCallStore((s) => s.remoteParticipant);
@@ -56,6 +57,8 @@ export const CallModals = () => {
   const [connectTimedOut, setConnectTimedOut] = useState(false);
   const minimised = useCallUiStore((s) => s.minimised);
   const micGateOpen = useMicGate((s) => s.open);
+  // True from when the pre-room Modal (ringing / "Preparing Audio") is shown until iOS reports it gone.
+  const [preRoomOnScreen, setPreRoomOnScreen] = useState(false);
 
   useCallLogger();
 
@@ -71,13 +74,13 @@ export const CallModals = () => {
   }, [callId]);
 
   // Remember the call while it is live so its summary can be shown once it ends
-  // (Figma "Support session ended successfully"). Only nurse sessions get a summary.
+  // (Figma "Support session ended successfully").
   const connectedAt = useCallStore((s) => s.connectedAt);
-  const last = useRef<{ id: number; name: string; picture?: string | null; trimester?: string | null; startedAt: number; kind: string } | null>(null);
+  const last = useRef<{ id: number; name: string; picture?: string | null; trimester?: string | null; startedAt: number } | null>(null);
   if (callId && connectedAt && remoteParticipant) {
     last.current = {
       id: callId, name: remoteParticipant.name, picture: remoteParticipant.profile_picture,
-      trimester: remoteParticipant.trimester, startedAt: connectedAt, kind,
+      trimester: remoteParticipant.trimester, startedAt: connectedAt,
     };
   }
   useEffect(() => {
@@ -85,7 +88,10 @@ export const CallModals = () => {
     if (!last.current || (callId === last.current.id && status !== 'IDLE')) return;
     const done = last.current;
     last.current = null;
-    if (done.kind !== 'nurse') return;
+    // Home's "Recent Activity" and stats (and the History tab) must show the call that just ended;
+    // the call modal never unfocuses the dashboard, so nothing else would refetch them.
+    queryClient.invalidateQueries({ queryKey: ['callHistory'] });
+    queryClient.invalidateQueries({ queryKey: ['calls', 'stats'] });
     router.push({
       pathname: '/call-summary',
       params: {
@@ -117,7 +123,7 @@ export const CallModals = () => {
     };
   }, [ringing]);
 
-  // A driver calling the passenger hears a ringback tone (not a ringtone) while it rings.
+  // An outgoing call hears a ringback tone (not a ringtone) while it rings.
   const ringingOut = isOutgoing && !isActive && status === 'RINGING';
   useEffect(() => {
     if (!ringingOut) return;
@@ -125,9 +131,9 @@ export const CallModals = () => {
     return () => { stopRingback(); };
   }, [ringingOut]);
 
-  // Nurses pick up open requests from their dashboard card; a call from the passenger of a ride
-  // (or one this user is placing) takes the screen so it can be answered or cancelled.
-  const visible = isActive || isOutgoing || (isIncoming && kind === 'ride');
+  // Nurses pick up open requests from their dashboard card, so an incoming request never takes the
+  // screen; a live call (or one this user is placing) does.
+  const visible = isActive || isOutgoing;
 
   // Audio session: started as soon as there is a room to join - with or without the microphone
   // (no permission means joining muted, not failing), released when the call is over.
@@ -175,12 +181,15 @@ export const CallModals = () => {
 
   const hasTrimester = remoteParticipant?.trimester || remoteParticipant?.pregnancy_week;
   const trimesterLabel = hasTrimester
-    ? `${remoteParticipant?.trimester || ''} ${remoteParticipant?.pregnancy_week ? `• Week ${remoteParticipant.pregnancy_week}` : ''}`.trim()
+    ? `${remoteParticipant?.trimester || ''} ${weekLabel(remoteParticipant?.pregnancy_week) ? `• ${weekLabel(remoteParticipant?.pregnancy_week)}` : ''}`.trim()
     : '';
 
   // ---- The room: mounted ONCE per call. Full screen and minimised are views of the same
   // <LiveKitRoom>, so switching never disconnects the call or touches the microphone. ----
-  const roomModalVisible = roomReady && !minimised;
+  // iOS cannot present a Modal while another is still closing: it drops the new one and leaves an
+  // invisible layer over the app, so a nurse who answered saw her dashboard and no call screen. The
+  // room waits until the pre-room Modal ("Preparing Audio...") has gone.
+  const roomModalVisible = roomReady && !minimised && !(Platform.OS === 'ios' && preRoomOnScreen);
   const room = roomReady ? (
     <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
       <CallRoomLifecycle />
@@ -198,11 +207,11 @@ export const CallModals = () => {
         }}
       >
         <ActiveCallScreen
-          fallbackName={kind === 'ride' ? 'Your passenger' : 'A mother'}
+          fallbackName="A mother"
           subtitle={hasTrimester
             ? { icon: 'heart', label: trimesterLabel }
             : remoteParticipant?.hospital_affiliation ? { icon: 'briefcase', label: remoteParticipant.hospital_affiliation }
-            : kind === 'ride' ? { icon: 'navigation', label: 'Your passenger' } : null}
+            : null}
           onEnd={handleEnd}
         />
       </Modal>
@@ -214,7 +223,7 @@ export const CallModals = () => {
   if (!visible || roomReady) {
     content = null;
   } else if (incomingScreen) {
-    const specialtyLabel = kind === 'ride' ? 'Your passenger' : trimesterLabel || remoteParticipant?.hospital_affiliation || '';
+    const specialtyLabel = trimesterLabel || remoteParticipant?.hospital_affiliation || '';
     content = (
       <View style={styles.incomingContainer}>
         <StatusBar style='light' />
@@ -263,9 +272,9 @@ export const CallModals = () => {
           <Feather name="chevron-down" size={24} color="#FFF" />
         </TouchableOpacity>
         <Text style={styles.title}>
-          {status === 'ACCEPTED' || status === 'CONNECTING' ? 'Connecting…' : `Calling ${remoteParticipant?.name || 'your passenger'}…`}
+          {status === 'ACCEPTED' || status === 'CONNECTING' ? 'Connecting…' : `Calling ${remoteParticipant?.name || 'a mother'}…`}
         </Text>
-        <Text style={styles.statusText}>{kind === 'ride' ? 'Ringing your passenger' : 'Ringing'}</Text>
+        <Text style={styles.statusText}>Ringing</Text>
         <TouchableOpacity style={styles.cancelBtn} onPress={() => { if (callId) hangupCall(callId); else endCall('CANCELLED'); }} accessibilityRole="button">
           <Text style={styles.cancelText}>Cancel</Text>
         </TouchableOpacity>
@@ -300,6 +309,15 @@ export const CallModals = () => {
   }
 
   const preRoomVisible = !!content && (incomingScreen || !minimised);
+  // Kept on screen while the pre-room Modal fades out, so it doesn't flash empty.
+  const lastPreRoomContent = useRef<React.ReactNode>(null);
+  if (content) lastPreRoomContent.current = content;
+  useEffect(() => {
+    if (preRoomVisible) { setPreRoomOnScreen(true); return; }
+    // onDismiss below normally clears this; never let a missed event keep the call screen away.
+    const fallback = setTimeout(() => setPreRoomOnScreen(false), 800);
+    return () => clearTimeout(fallback);
+  }, [preRoomVisible]);
   const pillVisible = visible && minimised && !incomingScreen;
   // The permission sheet goes inside whichever call Modal is up; with none (answering from the
   // dashboard card) it gets its own.
@@ -308,24 +326,23 @@ export const CallModals = () => {
   return (
     <>
       {room}
-      {preRoomVisible && (
-        <Modal
-          visible
-          animationType="fade"
-          transparent
-          statusBarTranslucent
-          onRequestClose={() => {
-            if (useMicGate.getState().open) useMicGate.getState().finish('cancelled');
-            else if (!incomingScreen) useCallUiStore.getState().minimise();
-          }}
-        >
-          {content}
-          <MicPermissionSheet />
-        </Modal>
-      )}
+      <Modal
+        visible={preRoomVisible}
+        animationType="fade"
+        transparent
+        statusBarTranslucent
+        onDismiss={() => setPreRoomOnScreen(false)}
+        onRequestClose={() => {
+          if (useMicGate.getState().open) useMicGate.getState().finish('cancelled');
+          else if (!incomingScreen) useCallUiStore.getState().minimise();
+        }}
+      >
+        {content ?? lastPreRoomContent.current}
+        {preRoomVisible && <MicPermissionSheet />}
+      </Modal>
       {pillVisible && (
         <FloatingCallPill
-          subtitle={trimesterLabel || (kind === 'ride' ? 'Your passenger' : 'Mother')}
+          subtitle={trimesterLabel || 'Mother'}
           onEnd={handleEnd}
         />
       )}

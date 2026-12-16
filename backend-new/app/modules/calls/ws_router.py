@@ -88,6 +88,8 @@ async def call_signaling_socket(websocket: WebSocket, ticket: str | None = Query
                 msg = json.loads(raw)
             except Exception:
                 continue
+            if not isinstance(msg, dict):  # e.g. a bare JSON string: ignore it rather than drop the socket
+                continue
             kind = msg.get("type")
             if kind == "ping":
                 await websocket.send_text('{"type":"pong"}')

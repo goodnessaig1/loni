@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Linking,
   View,
   Pressable,
   StyleSheet,
@@ -8,7 +7,6 @@ import {
   Platform
 } from 'react-native';
 import { router } from 'expo-router';
-import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { CalText } from '../../components/CalText';
@@ -33,14 +31,10 @@ import {
  * "permission dialog interrupts my first call" problem this screen now
  * exists to prevent. Notifications and Microphone are now real, requested in
  * that order (matching the product's expected onboarding sequence), via the
- * centralized lib/permissions.ts. Location and Emergency Contacts are
- * unrelated to voice calling and are left as they were.
+ * centralized lib/permissions.ts. (The location card went with the driver
+ * flow - this app is nurse-only.) Emergency Contacts is left as it was.
  */
 export default function PermissionsScreen() {
-  // Real OS permission (this used to be a button that only changed its own label, so the first
-  // location prompt appeared in the middle of an emergency request).
-  const [locationStatus, setLocationStatus] = useState<'undetermined' | 'granted' | 'denied' | 'blocked'>('undetermined');
-  const locationGranted = locationStatus === 'granted';
   const [notificationStatus, setNotificationStatus] = useState<PermissionStatus>('undetermined');
   const [micStatus, setMicStatus] = useState<PermissionStatus>('undetermined');
   const [contactsGranted, setContactsGranted] = useState(false);
@@ -51,25 +45,9 @@ export default function PermissionsScreen() {
     // current status instead of always starting from "not granted".
     getNotificationPermissionStatus().then(setNotificationStatus);
     getMicrophonePermissionStatus().then(setMicStatus);
-    Location.getForegroundPermissionsAsync()
-      .then((p) => { if (p.status === 'granted') setLocationStatus('granted'); })
-      .catch(() => {});
   }, []);
 
-  async function handleGrantLocation() {
-    if (locationStatus === 'blocked') {
-      Linking.openSettings().catch(() => {});
-      return;
-    }
-    try {
-      const p = await Location.requestForegroundPermissionsAsync();
-      setLocationStatus(p.status === 'granted' ? 'granted' : p.canAskAgain ? 'denied' : 'blocked');
-    } catch {
-      setLocationStatus('denied');
-    }
-  }
-
-  const canContinue = locationStatus !== 'undetermined' && notificationStatus === 'granted' && micStatus === 'granted';
+  const canContinue = notificationStatus === 'granted' && micStatus === 'granted';
 
   async function handleGrantNotifications() {
     if (notificationStatus === 'blocked') {
@@ -121,7 +99,7 @@ export default function PermissionsScreen() {
                   </View>
                 </View>
                 <HelixaText style={styles.cardDescription}>
-                  Stay informed about rides, calls, and important updates.
+                  Stay informed about calls and important updates.
                 </HelixaText>
               </View>
             </View>
@@ -175,42 +153,6 @@ export default function PermissionsScreen() {
                 <HelixaText style={styles.grantText}>Open Settings</HelixaText>
               ) : (
                 <HelixaText style={styles.grantText}>Grant Permission</HelixaText>
-              )}
-            </Pressable>
-          </View>
-
-          {/* Location Access */}
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIcon}>
-                <Feather name="map-pin" size={20} color="#4B5563" />
-              </View>
-              <View style={styles.cardTextContent}>
-                <View style={styles.cardTitleRow}>
-                  <HelixaText style={styles.cardTitle} weight="bold">Location Access</HelixaText>
-                  <View style={styles.requiredBadge}>
-                    <HelixaText style={styles.requiredText}>Required</HelixaText>
-                  </View>
-                </View>
-                <HelixaText style={styles.cardDescription}>
-                  Required for emergency ride dispatch and tracking.
-                </HelixaText>
-              </View>
-            </View>
-
-            <Pressable
-              style={[styles.grantButton, locationGranted && styles.grantedButton]}
-              onPress={handleGrantLocation}
-            >
-              {locationGranted ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-                  <HelixaText style={styles.grantedText}>Permission Granted.</HelixaText>
-                  <Feather name="check" size={16} color="#D62D88" />
-                </View>
-              ) : (
-                <HelixaText style={styles.grantText}>
-                  {locationStatus === 'blocked' ? 'Open Settings' : locationStatus === 'denied' ? 'Try Again' : 'Grant Permission'}
-                </HelixaText>
               )}
             </Pressable>
           </View>

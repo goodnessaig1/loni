@@ -59,7 +59,7 @@ export default function EmergencyContactsScreen() {
 
           <CalText style={styles.heading}>Emergency Contacts</CalText>
           <HelixaText style={styles.subtext}>
-            We'll notify these people if you request emergency help
+            We&apos;ll notify these people if you request emergency help
           </HelixaText>
 
           <Formik

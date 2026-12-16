@@ -23,6 +23,7 @@ import { useCallHistory } from '../../hooks/useCallHistory';
 import { Reveal, RevealList } from '../../components/motion';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { formatDistanceToNow } from 'date-fns';
+import { weekLabel } from '../../lib/pregnancy';
 
 
 const TrimesterIcon = () => (
@@ -42,10 +43,13 @@ const TrimesterIcon = () => (
 );
 
 export default function NurseDashboardScreen() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
 
-  // Initialize isOnline from user data
-  const [isOnline, setIsOnline] = useState<boolean>((user as any)?.is_online ?? false);
+  // Initialize isOnline from user data, and follow it when the user is reloaded. The toggle also
+  // reloads the user, so a remounted dashboard never shows "Offline" while the server still rings her.
+  const serverOnline: boolean = (user as any)?.is_online ?? false;
+  const [isOnline, setIsOnline] = useState<boolean>(serverOnline);
+  React.useEffect(() => { setIsOnline(serverOnline); }, [serverOnline]);
   const [stats, setStats] = useState<{ total_calls: number; total_duration_formatted: string; today_calls?: number; rating_avg?: number | null; rating_count?: number }>({ total_calls: 0, total_duration_formatted: '0 mins' });
   const { data: recentActivities = [] } = useCallHistory(10);
 
@@ -75,6 +79,7 @@ export default function NurseDashboardScreen() {
     setIsOnline(value);
     try {
       await apiClient.patch('/users/online-status', { is_online: value });
+      refreshUser().catch(() => {});
     } catch (err) {
       // Revert on failure
       console.error('Failed to update online status', err);
@@ -139,7 +144,7 @@ export default function NurseDashboardScreen() {
           <View style={styles.onlineCard}>
             <View style={styles.onlineTextContent}>
               <HelixaText style={styles.onlineTitle} weight="bold">
-                You're {isOnline ? 'Online' : 'Offline'}
+                You&apos;re {isOnline ? 'Online' : 'Offline'}
               </HelixaText>
               <HelixaText style={styles.onlineSubtitle}>
                 {isOnline
@@ -188,14 +193,10 @@ export default function NurseDashboardScreen() {
                           <View style={styles.trimesterRow}>
                             <TrimesterIcon />
                             <HelixaText style={styles.trimesterText}>
-                              {req.remote.trimester}{req.remote.pregnancy_week ? ` · Week ${req.remote.pregnancy_week}` : ''}
+                              {req.remote.trimester}{weekLabel(req.remote.pregnancy_week) ? ` · ${weekLabel(req.remote.pregnancy_week)}` : ''}
                             </HelixaText>
                           </View>
                         )}
-                        <View style={styles.plusMemberBadge}>
-                          <View style={styles.plusDot} />
-                          <HelixaText style={styles.plusMemberText}>Plus Member</HelixaText>
-                        </View>
                       </View>
                       <TouchableOpacity style={styles.callIconBtn} onPress={() => handleView(req.callId)}>
                         <Feather name="phone-call" size={18} color="#000" />
@@ -364,7 +365,7 @@ export default function NurseDashboardScreen() {
                       <View style={styles.trimesterRow}>
                         <TrimesterIcon />
                         <HelixaText style={styles.trimesterText}>
-                          {req.remote.trimester}{req.remote.pregnancy_week ? ` · Week ${req.remote.pregnancy_week}` : ''}
+                          {req.remote.trimester}{weekLabel(req.remote.pregnancy_week) ? ` · ${weekLabel(req.remote.pregnancy_week)}` : ''}
                         </HelixaText>
                       </View>
                     )}
@@ -523,29 +524,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6B7280',
     marginLeft: 6,
-  },
-  plusMemberBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFD6E8',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#FFB8D6',
-  },
-  plusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E74C3C',
-    marginRight: 4,
-  },
-  plusMemberText: {
-    fontSize: 10,
-    color: '#E74C3C',
-    fontWeight: '600',
   },
   callIconBtn: {
     width: 40,

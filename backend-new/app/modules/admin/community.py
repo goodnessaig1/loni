@@ -158,6 +158,9 @@ async def moderate(post_id: int, data: ModerationIn, staff: StaffContext = Depen
     if data.action in ("remove", "escalate") and not (data.note or "").strip():
         raise HTTPException(status_code=400, detail="Add a short note explaining this decision.")
     before = mod.status
+    if data.action == "restore" and before != "removed":
+        # Only undo a moderator's removal: a post its author deleted must never come back.
+        raise HTTPException(status_code=400, detail="Only a removed post can be restored.")
     mod.status = ACTION_STATUS[data.action]
     mod.note = (data.note or "").strip() or mod.note
     mod.decided_by = staff.id

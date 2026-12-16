@@ -72,7 +72,7 @@ export default function ProfileScreen() {
                   <HelixaText style={styles.profileRole}>Nurse</HelixaText>
                   <HelixaText style={styles.dot}> • </HelixaText>
                   <HelixaText style={styles.licenseNumber}>
-                    {licenseNumber !== '—' ? `RN-${licenseNumber}` : '—'}
+                    {licenseNumber === '—' ? '—' : /^rn[-\s]/i.test(String(licenseNumber)) ? licenseNumber : `RN-${licenseNumber}`}
                   </HelixaText>
                 </View>
               </View>

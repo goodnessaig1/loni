@@ -27,7 +27,7 @@ const BaseSchema = {
   phone: Yup.string().required('Phone Number is required'),
   gender: Yup.string().oneOf(['Female', 'Male']).required('Gender is required'),
 };
-// Nurses also keep their professional details here; drivers edit vehicle details through onboarding.
+// Nurses also keep their professional details here; other roles (support partners) only edit the basics.
 const NurseSchema = Yup.object().shape({
   ...BaseSchema,
   hospitalAffiliation: Yup.string().nullable(),
@@ -132,7 +132,7 @@ export default function EditProfileScreen() {
                 license_number: values.licenseNumber,
               });
             } else {
-              // Drivers and partners: the general profile endpoint (nurse-profile is nurses only).
+              // Partners: the general profile endpoint (nurse-profile is nurses only).
               await apiClient.patch('/users/profile', { name: values.name, phone: values.phone, gender: values.gender });
             }
 

@@ -88,8 +88,8 @@ class CallClientReport(BaseModel):
 
 
 class CallHistoryFilter(BaseModel):
-    limit: int = 20
-    offset: int = 0
+    limit: int = Field(20, ge=1, le=100)
+    offset: int = Field(0, ge=0)
 
 
 class CallStatsResponse(BaseModel):

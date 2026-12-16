@@ -14,7 +14,7 @@ from app.modules.auth.schemas import (
     AddPhoneRequest, VerifyPhoneRequest, SetupPartnerRequest, VerifyPartnerSetupRequest
 )
 from app.modules.auth.service import (
-    authenticate_user, register_new_user, verify_otp, resend_otp, reset_password
+    authenticate_user, register_new_user, verify_otp, resend_otp, reset_password, get_user_by_email
 )
 from app.modules.auth.email_service import (
     send_inviter_connection_success_email, send_partner_connection_success_email
@@ -38,12 +38,12 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
 
 @router.post("/verify-email", response_model=StandardResponse)
 async def verify_email(data: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
-    await verify_otp(db, data.email, data.otp, data.type.value)
-    
-    # Fetch the user to return token and user details so the app can log them in
-    result = await db.execute(select(User).where(User.email == data.email))
-    user = result.scalar_one_or_none()
-    
+    used_code = await verify_otp(db, data.email, data.otp, data.type.value)
+
+    # Sign them in only when the code really matched. An already-verified email answers "success" to any code
+    # (harmless retries), and handing out a token then would let anyone who knows an email take the account.
+    user = await get_user_by_email(db, data.email) if used_code else None
+
     if user:
         token = create_access_token(subject=user.id)
         user_data = enrich_user_data(user)
@@ -93,8 +93,7 @@ async def verify_phone(
 
 @router.post("/setup-partner", response_model=StandardResponse)
 async def setup_partner(data: SetupPartnerRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == data.email))
-    user = result.scalar_one_or_none()
+    user = await get_user_by_email(db, data.email)
     
     if not user:
         raise HTTPException(
@@ -132,14 +131,18 @@ async def verify_partner_setup(data: VerifyPartnerSetupRequest, db: AsyncSession
     ))).scalars().first()
 
     # Verify OTP
-    await verify_otp(db, data.email, data.otp, "phone_verification")
+    used_code = await verify_otp(db, data.email, data.otp, "phone_verification")
 
     # Fetch partner
-    result = await db.execute(select(User).where(User.email == data.email))
-    partner = result.scalar_one_or_none()
+    partner = await get_user_by_email(db, data.email)
 
     if not partner or partner.user_type != "partner":
         raise HTTPException(status_code=400, detail="Invalid partner user")
+
+    if not used_code:
+        # Already set up and the code didn't match: a harmless retry. Change nothing and don't re-announce the
+        # connection to her (that would also let anyone who knows the email spam her with "partner joined").
+        raise HTTPException(status_code=400, detail="Invalid or expired code. If you have already finished setting up, sign in instead.")
 
     # Apply what was submitted at setup, now that the email owner has confirmed it.
     if pending_raw:

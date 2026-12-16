@@ -43,10 +43,17 @@
         }
       ],
       [
+        "expo-contacts",
+        {
+          "contactsPermission": "Loni uses your contacts so you can choose the people to alert in an emergency."
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "static"
+            "useFrameworks": "static",
+            "buildReactNativeFromSource": true
           },
           "android": {
             "usesCleartextTraffic": true
@@ -55,7 +62,8 @@
       ],
       "./plugins/withNotifeeAndroid.js",
       "./plugins/withLiveKitAndroid.js",
-      "./plugins/withCallKeepAndroid.js"
+      "./plugins/withCallKeepAndroid.js",
+      "./plugins/withMapsStaticLibraryIOS.js"
     ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",

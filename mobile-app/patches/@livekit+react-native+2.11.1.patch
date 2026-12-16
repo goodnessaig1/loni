@@ -60,7 +60,7 @@ index e85be6e..7d29f29 100644
 +                break
 +            }
 +        }
-+        resolve(["available": available, "current": current ?? NSNull()])
++        resolve(["available": available, "current": (current as Any?) ?? NSNull()])
 +    }
 +
 +    /// LONI patch: route the call to "earpiece", "speaker", "bluetooth" or "headset".

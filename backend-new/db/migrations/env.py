@@ -26,6 +26,7 @@ import app.modules.subscriptions.models
 import app.modules.care.models
 import app.modules.checkins.models
 import app.modules.knowledge.models
+import app.modules.maternal.models
 import app.modules.account.models
 import app.modules.staff.models
 import app.modules.admin.models

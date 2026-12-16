@@ -18,7 +18,7 @@ import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
 import { Reveal } from '../../components/motion';
 import { useLogin, useAuth } from '../../hooks/useAuth';
-import { getPostAuthRoute } from '../../lib/driverOnboarding';
+import { getPostAuthRoute } from '../../lib/postAuthRoute';
 import { useEffect } from 'react';
 
 const LoginSchema = Yup.object().shape({
@@ -81,7 +81,7 @@ export default function LoginScreen() {
                       style={[styles.input, touched.email && errors.email ? styles.inputError : null]}
                       placeholder="Sarahchen@example.com"
                       placeholderTextColor="#9CA3AF"
-                      keyboardType="email-address"
+                      keyboardType="email-address" autoCorrect={false} autoComplete="email"
                       autoCapitalize="none"
                       value={values.email}
                       onChangeText={handleChange('email')}

@@ -44,7 +44,7 @@ export default function WelcomeToPlusScreen() {
         <Reveal index={4}>
         <PressableScale
           activeOpacity={0.85}
-          onPress={() => router.replace('/(tabs)')}
+          onPress={() => router.dismissTo('/(tabs)')}
           accessibilityRole="button"
           style={{ height: 56, borderRadius: 28, backgroundColor: BRAND.pink, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginBottom: 24 }}
         >

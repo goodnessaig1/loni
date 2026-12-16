@@ -36,11 +36,10 @@ async def get_messages(
     current_user: User = Depends(get_current_user)
 ):
     # Optional: Validate session belongs to user
-    sessions = await service.get_user_sessions(current_user.id)
-    if not any(s["id"] == session_id for s in sessions):
+    if not await service.owns_session(current_user.id, session_id):
         raise HTTPException(status_code=403, detail="Not authorized to access this session")
         
-    messages = await service.get_session_messages(session_id, limit=limit, skip=skip)
+    messages = await service.get_session_messages(session_id, limit=min(max(limit, 1), 200), skip=max(skip, 0))
     return {"success": True, "data": {"messages": messages}}
 
 @router.post("/sessions/{session_id}/messages/{message_id}/feedback", response_model=schemas.StandardChatResponse)
@@ -53,8 +52,7 @@ async def message_feedback(
     """'Was this helpful?' on one of Loni's answers. Stores the rating and a fixed reason code, never text."""
     if data.reason is not None and data.reason not in schemas.FEEDBACK_REASONS:
         raise HTTPException(status_code=422, detail="Unknown reason")
-    sessions = await service.get_user_sessions(current_user.id)
-    if not any(s["id"] == session_id for s in sessions):
+    if not await service.owns_session(current_user.id, session_id):
         raise HTTPException(status_code=403, detail="Not authorized to access this session")
     if not await service.record_feedback(current_user.id, session_id, message_id, data.helpful, data.reason):
         raise HTTPException(status_code=404, detail="Message not found")
@@ -96,8 +94,7 @@ async def send_message(
     current_user: User = Depends(get_current_user)
 ):
     # Optional: Validate session belongs to user
-    sessions = await service.get_user_sessions(current_user.id)
-    if not any(s["id"] == session_id for s in sessions):
+    if not await service.owns_session(current_user.id, session_id):
         raise HTTPException(status_code=403, detail="Not authorized to access this session")
         
     return StreamingResponse(
@@ -145,7 +142,7 @@ class HandoffIn(BaseModel):
 
 
 async def _own_session(user_id: str, session_id: Optional[str]):
-    if session_id and not any(s["id"] == session_id for s in await service.get_user_sessions(user_id)):
+    if session_id and not await service.owns_session(user_id, session_id):
         raise HTTPException(status_code=403, detail="Not authorized to access this session")
 
 

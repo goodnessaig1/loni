@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { emergencyContactsApi, EmergencyContact } from '../api/emergencyContacts';
-import { useAuth } from 'hooks/useAuth';
+import { useAuth } from '../hooks/useAuth';
 import { onPartnerChange } from '../lib/partnerSync';
-// import { useAuth } from './AuthContext';
+import { accountRole } from '../lib/postAuthRoute';
 
 interface EmergencyContactsContextType {
   contacts: EmergencyContact[];
@@ -17,13 +17,16 @@ const EmergencyContactsContext = createContext<EmergencyContactsContextType | un
 
 export const EmergencyContactsProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
+  // Only a mother has support partners; a partner's or a nurse's app must not ask for (or show) any.
+  const motherId = accountRole(user) === 'mother' ? user!.id : null;
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refreshContacts = async () => {
-    if (!user) {
+    if (!motherId) {
       setContacts([]);
+      setError(null);
       return;
     }
 
@@ -77,12 +80,13 @@ export const EmergencyContactsProvider = ({ children }: { children: ReactNode })
     }
   };
 
+  // Per account, not per user object: refreshUser() replaces the object on every profile change.
   useEffect(() => {
     refreshContacts();
-  }, [user]);
+  }, [motherId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A partner finished setting up or left: the server tells us live (lib/partnerSync.ts).
-  useEffect(() => onPartnerChange(() => { refreshContacts(); }), [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPartnerChange(() => { refreshContacts(); }), [motherId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <EmergencyContactsContext.Provider value={{ contacts, isLoading, error, refreshContacts, removeContact, updateContactPermissions }}>

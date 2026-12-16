@@ -31,7 +31,7 @@ export default function ResetPasswordScreen() {
       router.push({ pathname: '/(auth)/verify', params: { email: values.email, nextRoute: '/(auth)/create-password', otpType: 'reset_password' } } as any);
     } catch (error: any) {
       console.error('Forgot password failed:', error.response?.data || error.message);
-      setFieldError('email', error.response?.data?.error || 'Failed to send reset code');
+      setFieldError('email', error?.message || 'Failed to send reset code');
     } finally {
       setSubmitting(false);
     }
@@ -47,7 +47,7 @@ export default function ResetPasswordScreen() {
 
           <CalText style={styles.heading}>Reset Password</CalText>
           <HelixaText style={styles.subtext}>
-            Enter your email address and we'll send you a verification code.
+            Enter your email address and we&apos;ll send you a verification code.
           </HelixaText>
 
           <Formik
@@ -63,7 +63,7 @@ export default function ResetPasswordScreen() {
                     style={[styles.input, touched.email && errors.email ? styles.inputError : null]} 
                     placeholder="Sarahchen@example.com"
                     placeholderTextColor="#9CA3AF"
-                    keyboardType="email-address"
+                    keyboardType="email-address" autoCorrect={false} autoComplete="email"
                     autoCapitalize="none"
                     value={values.email}
                     onChangeText={handleChange('email')}

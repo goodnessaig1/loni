@@ -28,7 +28,7 @@ export default function SubscribeScreen() {
     if (plans && !plans.plans.some((p) => p.id === selected)) setSelected(plans.plans[0].id);
   }, [plans, selected]);
 
-  if (hasAccess) return <Redirect href="/(tabs)/upgrade" />;
+  if (hasAccess) return <Redirect href="/profile/subscription" />;
 
   const canStart = !!subscription?.can_start_trial;
   const days = plans?.trial_days ?? 7;

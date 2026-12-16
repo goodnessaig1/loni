@@ -111,7 +111,7 @@ export default function ChatScreen() {
               className="text-white text-[36px] text-center leading-[42px] mb-3" 
               weight="bold"
             >
-              What's on your{'\n'}mind today?
+              What&apos;s on your{'\n'}mind today?
             </HelixaText>
             <HelixaText className="text-white/90 text-[16px] text-center">
               Tell Loni how you feel.
@@ -192,7 +192,7 @@ export default function ChatScreen() {
 
           <Reveal index={4}>
           <View className="mt-8 items-center">
-            <TouchableOpacity onPress={() => router.push('/')} activeOpacity={0.6}>
+            <TouchableOpacity onPress={() => router.navigate('/(tabs)')} activeOpacity={0.6}>
               <HelixaText className="text-white text-[16px]" weight="bold">
                 Back to Home
               </HelixaText>

@@ -74,7 +74,7 @@ const PREGNANCY_TIPS: DailyTip[] = [
   { icon: 'heart', title: 'Count the kicks', body: 'Once you feel regular movement, notice your baby’s pattern and tell your nurse about any big change.' },
   { icon: 'smile', title: 'Be kind to yourself', body: 'Mood swings are normal. Talk to someone you trust, or reach out to a nurse any time.' },
   { icon: 'book-open', title: 'Write your questions down', body: 'Jot down what you want to ask at your next check-up so nothing slips your mind.' },
-  { icon: 'shield', title: 'Plan your route', body: 'Know how you would get to the hospital in an emergency. LONI can book a ride for you.' },
+  { icon: 'shield', title: 'Plan your route', body: 'Know how you would get to the hospital in an emergency, and keep a driver’s number saved.' },
 ];
 
 const POSTPARTUM_TIPS: DailyTip[] = [

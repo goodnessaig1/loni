@@ -66,7 +66,12 @@ export default function CallSummaryScreen() {
       </View>
 
       <Reveal index={3}>
-        <Button title="Back to Dashboard" onPress={() => router.replace('/(tabs)')} style={styles.button} />
+        <Button
+          title="Back to Dashboard"
+          // The dashboard is already underneath: go back to it rather than stacking a second copy.
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+          style={styles.button}
+        />
       </Reveal>
     </SafeAreaView>
   );

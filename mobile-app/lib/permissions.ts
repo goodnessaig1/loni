@@ -1,4 +1,6 @@
 import { Audio } from 'expo-av';
+import * as Contacts from 'expo-contacts';
+import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 
@@ -77,6 +79,32 @@ export async function requestNotificationPermission(): Promise<PermissionStatus>
   if (!current.canAskAgain) return 'blocked';
   const res = await Notifications.requestPermissionsAsync();
   return mapExpoStatus(res as unknown as ExpoPermissionResponse);
+}
+
+// ---------------------------------------------------------------------------
+// Location (foreground: emergency-ride pickup) and Contacts (choosing emergency contacts)
+// ---------------------------------------------------------------------------
+
+export async function getLocationPermissionStatus(): Promise<PermissionStatus> {
+  return mapExpoStatus(await Location.getForegroundPermissionsAsync());
+}
+
+export async function requestLocationPermission(): Promise<PermissionStatus> {
+  const current = await Location.getForegroundPermissionsAsync();
+  if (current.granted) return 'granted';
+  if (!current.canAskAgain) return 'blocked';
+  return mapExpoStatus(await Location.requestForegroundPermissionsAsync());
+}
+
+export async function getContactsPermissionStatus(): Promise<PermissionStatus> {
+  return mapExpoStatus(await Contacts.getPermissionsAsync());
+}
+
+export async function requestContactsPermission(): Promise<PermissionStatus> {
+  const current = await Contacts.getPermissionsAsync();
+  if (current.granted) return 'granted';
+  if (!current.canAskAgain) return 'blocked';
+  return mapExpoStatus(await Contacts.requestPermissionsAsync());
 }
 
 // ---------------------------------------------------------------------------

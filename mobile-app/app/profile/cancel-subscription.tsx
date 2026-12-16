@@ -54,7 +54,7 @@ export default function CancelSubscriptionScreen() {
 
   const onReschedule = () =>
     resume.mutate(undefined, {
-      onSuccess: () => router.replace('/(tabs)/upgrade'),
+      onSuccess: () => router.dismissTo('/profile/subscription'),
       onError: (e: any) =>
         Toast.show({ type: 'error', text1: 'Could not resume', text2: e?.response?.data?.message || e?.message }),
     });
@@ -286,7 +286,7 @@ export default function CancelSubscriptionScreen() {
 
             <TouchableOpacity 
               className="w-full py-4 items-center mb-6"
-              onPress={() => router.replace('/(tabs)')}
+              onPress={() => router.dismissTo('/(tabs)')}
             >
               <HelixaText className="text-gray-500 text-[16px]" weight="bold">Back to home</HelixaText>
             </TouchableOpacity>

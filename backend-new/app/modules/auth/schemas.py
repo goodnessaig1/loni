@@ -1,6 +1,16 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, List
 from enum import Enum
+
+class _EmailNormalized(BaseModel):
+    """Emails are matched case-insensitively: "Ada@X.com" and "ada@x.com" are the same account.
+    (EmailStr only lowercases the domain, so the apps' sign-up and sign-in could disagree on the local part.)"""
+
+    @field_validator("email", mode="after", check_fields=False)
+    @classmethod
+    def _lower_email(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
 
 class StatusEnum(str, Enum):
     pregnant = "pregnant"
@@ -25,7 +35,7 @@ class OtpTypeEnum(str, Enum):
     phone_verification = "phone_verification"
     reset_password = "reset_password"
 
-class RegisterRequest(BaseModel):
+class RegisterRequest(_EmailNormalized):
     name: str = Field(..., min_length=1)
     email: EmailStr
     password: str = Field(..., min_length=8)
@@ -38,23 +48,23 @@ class RegisterRequest(BaseModel):
     gender: Optional[GenderEnum] = None
     userType: Optional[UserTypeEnum] = None
 
-class LoginRequest(BaseModel):
+class LoginRequest(_EmailNormalized):
     email: EmailStr
     password: str = Field(..., min_length=1)
 
-class VerifyOtpRequest(BaseModel):
+class VerifyOtpRequest(_EmailNormalized):
     email: EmailStr
     otp: str = Field(..., min_length=4, max_length=6)
     type: OtpTypeEnum
 
-class ResendOtpRequest(BaseModel):
+class ResendOtpRequest(_EmailNormalized):
     email: EmailStr
     type: OtpTypeEnum
 
-class ForgotPasswordRequest(BaseModel):
+class ForgotPasswordRequest(_EmailNormalized):
     email: EmailStr
 
-class ResetPasswordRequest(BaseModel):
+class ResetPasswordRequest(_EmailNormalized):
     email: EmailStr
     otp: str = Field(..., min_length=4, max_length=6)
     newPassword: str = Field(..., min_length=8)
@@ -65,7 +75,7 @@ class AddPhoneRequest(BaseModel):
 class VerifyPhoneRequest(BaseModel):
     otp: str = Field(..., min_length=4, max_length=6)
 
-class EmergencyContactItem(BaseModel):
+class EmergencyContactItem(_EmailNormalized):
     name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
     email: EmailStr
@@ -75,10 +85,11 @@ class EmergencyContactItem(BaseModel):
 class EmergencyContactsRequest(BaseModel):
     contacts: List[EmergencyContactItem]
 
-class InvitePartnerRequest(BaseModel):
-    fullname: str = Field(..., min_length=1)
+class InvitePartnerRequest(_EmailNormalized):
+    # Optional: the invite sheet asks only for an email; the partner gives their own name at sign-up.
+    fullname: Optional[str] = Field(default=None, max_length=255)
     email: EmailStr
-    message: str
+    message: str = Field(default="", max_length=1000)
 
 class UpdateProfileRequest(BaseModel):
     name: Optional[str] = None
@@ -89,13 +100,14 @@ class UpdateProfileRequest(BaseModel):
     gender: Optional[GenderEnum] = None
     userType: Optional[UserTypeEnum] = None
 
-class SetupPartnerRequest(BaseModel):
+class SetupPartnerRequest(_EmailNormalized):
     email: EmailStr
     password: str = Field(..., min_length=8)
-    phone: str = Field(..., min_length=10)
+    # Optional: the partner sign-up in the mother app (Figma) doesn't ask for a phone number.
+    phone: Optional[str] = Field(default=None, min_length=10)
     name: Optional[str] = Field(default=None, max_length=255)
 
-class VerifyPartnerSetupRequest(BaseModel):
+class VerifyPartnerSetupRequest(_EmailNormalized):
     email: EmailStr
     otp: str = Field(..., min_length=4, max_length=6)
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,6 +7,7 @@ import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useCallStore } from '../store/callStore';
 import { useCall } from '../hooks/useCall';
 import { PressableScale, Reveal } from '../components/motion';
+import { weekLabel } from '../lib/pregnancy';
 
 const { width, height } = Dimensions.get('window');
 
@@ -43,22 +44,43 @@ export default function IncomingCallScreen() {
   const specificRequest = incomingRequests.find(r => r.callId === specificCallId);
   const remoteParticipant = specificRequest?.remote;
 
+  // Back to the dashboard this screen was opened from (replacing with '/' would stack a second one).
+  const leaving = useRef(false);
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [router]);
+
+  // The request stopped ringing while it was open here (another nurse answered, the mother hung up,
+  // it timed out): there is nothing left to answer, so don't leave a stale Accept button up.
+  const answeringNow = useRef(false);
+  useEffect(() => {
+    if (!specificRequest && !answeringNow.current) close();
+  }, [specificRequest, close]);
+
   const handleAccept = async () => {
-    if (!specificCallId) { router.replace('/'); return; }
+    if (!specificCallId) { close(); return; }
+    answeringNow.current = true;
     try {
-      await acceptCall(specificCallId);
+      // null: the microphone prompt was cancelled - the request is still waiting, so stay here.
+      if ((await acceptCall(specificCallId)) === null) {
+        answeringNow.current = false;
+        if (!useCallStore.getState().incomingRequests.some((r) => r.callId === specificCallId)) close();
+        return;
+      }
     } catch (e) {
       console.error('Failed to accept call', e);
-    } finally {
-      router.replace('/');
     }
+    close();
   };
 
   const handleDecline = async () => {
     if (specificCallId) {
       await rejectCall(specificCallId);
     }
-    router.replace('/');
+    close();
   };
 
   return (
@@ -85,7 +107,7 @@ export default function IncomingCallScreen() {
             <Text style={styles.callerName}>{remoteParticipant?.name || 'Unknown Caller'}</Text>
             {!!remoteParticipant?.trimester && (
               <Text style={styles.statusText}>
-                {remoteParticipant.trimester}{remoteParticipant.pregnancy_week ? ` · ${remoteParticipant.pregnancy_week}` : ''}
+                {remoteParticipant.trimester}{weekLabel(remoteParticipant.pregnancy_week) ? ` · ${weekLabel(remoteParticipant.pregnancy_week)}` : ''}
               </Text>
             )}
           </View>

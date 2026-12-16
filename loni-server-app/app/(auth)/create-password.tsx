@@ -44,7 +44,14 @@ export default function CreatePasswordScreen() {
       router.replace('/(auth)/login');
     } catch (error: any) {
       console.error('Password reset failed:', error.response?.data || error.message);
-      setFieldError('password', error.response?.data?.error || 'Failed to reset password');
+      if (error?.response?.status === 429) {
+        // Too many wrong codes: the server cleared them, so this code can't be retried. Show its message
+        // and start over with a new code.
+        alert(error?.message || 'Too many wrong codes. Please request a new code.');
+        router.replace('/(auth)/reset-password');
+        return;
+      }
+      setFieldError('password', error?.message || 'Failed to reset password');
     } finally {
       setSubmitting(false);
     }
@@ -122,7 +129,7 @@ export default function CreatePasswordScreen() {
 
           <View style={styles.signUpContainer}>
             <HelixaText style={styles.signUpText}>
-              Don't have an account? <HelixaText style={styles.signUpTextBold} weight="bold" onPress={() => router.push('/(auth)/register')}>Sign Up</HelixaText>
+              Don&apos;t have an account? <HelixaText style={styles.signUpTextBold} weight="bold" onPress={() => router.push('/(auth)/register')}>Sign Up</HelixaText>
             </HelixaText>
           </View>
 

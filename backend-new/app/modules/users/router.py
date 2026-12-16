@@ -15,11 +15,11 @@ from app.modules.users.schemas import (
     ToggleOnlineRequest, UpdateNurseProfileRequest, UpdateUserProfileRequest,
     DriverPersonalInfoRequest, DriverVehicleInfoRequest, DriverDocumentsRequest, UpdateStageRequest
 )
-from app.modules.users.stage import apply_stage
+from app.modules.users.stage import apply_stage, is_mother
 from app.modules.driver_training.onboarding import build_status, require_step
 from app.core.database import get_db
 from app.api.deps import get_current_user
-from app.modules.users.models import User, EmergencyContact, EmergencyContactStatus, NurseProfile, DriverProfile, UserTypeEnum
+from app.modules.users.models import User, EmergencyContact, EmergencyContactStatus, NurseProfile, DriverProfile, UserTypeEnum, AccountStatusEnum
 from app.modules.auth.schemas import (
     StandardResponse, UpdateProfileRequest,
     EmergencyContactsRequest, InvitePartnerRequest
@@ -40,6 +40,22 @@ from app.core.ratelimit import limit, hit as rate_hit
 
 router = APIRouter()
 
+async def _nurse_review(db: AsyncSession, user: User) -> dict:
+    """Where her application stands, so the nurse app can route: pending | changes_requested | approved | rejected |
+    suspended, with the reviewer's reason for changes_requested / rejected (what she has to fix)."""
+    from app.modules.admin.models import AccountReview
+    row = (await db.execute(select(AccountReview.action, AccountReview.reason)
+                            .where(AccountReview.user_id == user.id)
+                            .order_by(AccountReview.id.desc()).limit(1))).first()
+    action, reason = (row[0], row[1]) if row else (None, None)
+    status = user.account_status.value if user.account_status else "pending"
+    if status == "pending" and action == "changes_requested":
+        return {"state": "changes_requested", "reason": reason}
+    if status == "suspended" and action == "rejected":
+        return {"state": "rejected", "reason": reason}
+    return {"state": "approved" if status == "active" else status, "reason": None}
+
+
 @router.get("/me", response_model=StandardResponse)
 async def get_me(
     current_user: User = Depends(get_current_user),
@@ -51,6 +67,8 @@ async def get_me(
     so the app can resume the flow at the right step on launch.
     """
     user_data = enrich_user_data(current_user)
+    if current_user.user_type == UserTypeEnum.nurse:
+        user_data["review"] = await _nurse_review(db, current_user)
     if current_user.user_type == UserTypeEnum.driver:
         user_data["driver_onboarding"] = await build_status(db, current_user)
     return {"success": True, "data": {"user": user_data}}
@@ -85,7 +103,7 @@ async def update_stage(
     db: AsyncSession = Depends(get_db),
 ):
     """Change trimester / recovery stage, or switch between pregnancy and postpartum. Returns the fresh user."""
-    if current_user.user_type not in (None, UserTypeEnum.user):
+    if not is_mother(current_user):
         raise HTTPException(status_code=403, detail="Only mothers have a stage")
     if data.status is None and data.trimester is None and data.recovery_stage is None:
         raise HTTPException(status_code=400, detail="Nothing to update")
@@ -138,13 +156,14 @@ async def emergency_contacts(
     import uuid
     from app.modules.users.models import UserTypeEnum, StatusEnum, GenderEnum
 
+    if not is_mother(current_user):
+        raise HTTPException(status_code=403, detail="Only a mother's account can add support partners")
+    from app.modules.auth.service import get_user_by_email
     inviter_name = current_user.name if current_user.name else "A Loni User"
 
     for contact in data.contacts:
         # Check if email exists
-        stmt = select(User).where(User.email == contact.email)
-        result = await db.execute(stmt)
-        partner_user = result.scalars().first()
+        partner_user = await get_user_by_email(db, contact.email)
 
         if partner_user:
             raise HTTPException(status_code=400, detail=f"The email {contact.email} is already registered to a Loni account.")
@@ -154,7 +173,7 @@ async def emergency_contacts(
             name=contact.name,
             email=contact.email,
             password="unusable_password_hash",
-            status=StatusEnum.newMom,
+            status=None,  # partners have no maternal stage
             phone=contact.phone,
             gender=GenderEnum.Others,
             user_type=UserTypeEnum.partner,
@@ -206,13 +225,11 @@ async def get_emergency_contacts(
     return {"success": True, "data": {"contacts": contacts_data}}
 
 async def _delete_partner_account(db: AsyncSession, partner: User) -> None:
-    """A support partner's account exists only for one connection; remove it and the rows that point at it."""
-    from sqlalchemy import delete as sa_delete
-    from app.modules.account.models import UserSettings, SupportMessage
-    await db.execute(sa_delete(NotificationLog).where(NotificationLog.user_id == partner.id))
-    await db.execute(sa_delete(UserSettings).where(UserSettings.user_id == partner.id))
-    await db.execute(update(SupportMessage).where(SupportMessage.user_id == partner.id).values(user_id=None))
-    await db.delete(partner)
+    """A support partner's account exists only for one connection; remove it and every row that points at it
+    (community, check-ins, subscriptions, settings, notifications...: see users/purge.py)."""
+    from app.modules.users.purge import purge_user
+    await db.flush()
+    await purge_user(db, partner)
 
 
 @router.delete("/partner-connection", response_model=StandardResponse)
@@ -478,20 +495,34 @@ async def invite_partner(
     import uuid
     from app.modules.users.models import UserTypeEnum, StatusEnum, GenderEnum
 
-    # 1. Check if user already exists by email
-    stmt = select(User).where(User.email == data.email)
-    result = await db.execute(stmt)
-    partner_user = result.scalars().first()
+    if not is_mother(current_user):
+        raise HTTPException(status_code=403, detail="Only a mother's account can invite a support partner")
+    # 1. Check if user already exists by email (case-insensitive: older accounts kept their typed case)
+    from app.modules.auth.service import get_user_by_email
+    partner_user = await get_user_by_email(db, data.email)
 
     if partner_user:
+        # Inviting the same person again while her invite is still pending re-sends it.
+        pending = (await db.execute(select(EmergencyContact).where(
+            EmergencyContact.user_id == current_user.id,
+            EmergencyContact.contact_user_id == partner_user.id,
+            EmergencyContact.status == EmergencyContactStatus.pending,
+        ))).scalars().first()
+        if pending and partner_user.user_type == UserTypeEnum.partner:
+            if not await rate_hit(f"partners.resend.contact:{pending.id}", 1, 60):
+                raise HTTPException(status_code=429, detail="Invite just sent. Please wait a minute before sending again.")
+            background_tasks.add_task(send_partner_invite_email, partner_user.email,
+                                      current_user.name or "A Loni User", data.message or DEFAULT_INVITE_MESSAGE)
+            return {"success": True, "message": "Invite sent again"}
         raise HTTPException(status_code=400, detail=f"The email {data.email} is already registered to a Loni account.")
 
+    placeholder_name = (data.fullname or "").strip() or data.email.split("@")[0].replace(".", " ").title()
     partner_user = User(
         id=str(uuid.uuid4())[:12],
-        name=data.fullname,
+        name=placeholder_name,
         email=data.email,
         password="unusable_password_hash",
-        status=StatusEnum.newMom,
+        status=None,  # partners have no maternal stage
         gender=GenderEnum.Others,
         user_type=UserTypeEnum.partner,
         referral_code=f"REF{uuid.uuid4().hex[:8].upper()}",
@@ -511,7 +542,7 @@ async def invite_partner(
 
     # 3. Send invitation email
     inviter_name = current_user.name if current_user.name else "A Loni User"
-    background_tasks.add_task(send_partner_invite_email, data.email, inviter_name, data.message)
+    background_tasks.add_task(send_partner_invite_email, data.email, inviter_name, data.message or DEFAULT_INVITE_MESSAGE)
     
     return {"success": True, "message": "Partner invited successfully"}
 
@@ -683,6 +714,27 @@ async def upload_document(
     url = result.get("secure_url")
     return {"success": True, "message": "Document uploaded successfully", "data": {"url": url}}
 
+async def _require_nurse_applicant(db: AsyncSession, user: User) -> None:
+    """Who may submit nurse credentials: a fresh sign-up (an app account with no maternal stage), or a nurse whose
+    application is pending / has changes requested / was rejected. Never a mother, partner or driver, and never an
+    approved or suspended nurse (that would swap reviewed documents without a new review)."""
+    from app.modules.admin.models import AccountReview
+    from app.modules.users.models import AccountStatusEnum as A
+    if user.user_type == UserTypeEnum.nurse:
+        if user.account_status == A.pending:
+            return
+        if user.account_status == A.suspended:
+            last = (await db.execute(select(AccountReview.action).where(AccountReview.user_id == user.id)
+                                     .order_by(AccountReview.id.desc()).limit(1))).scalar_one_or_none()
+            if last == "rejected":
+                return
+            raise HTTPException(status_code=403, detail="Your account is suspended. Please contact support.")
+        raise HTTPException(status_code=403, detail="Your credentials are already approved. Contact support to update them.")
+    if user.user_type in (None, UserTypeEnum.user, UserTypeEnum.rider) and user.status is None:
+        return
+    raise HTTPException(status_code=403, detail="This account can't apply as a nurse")
+
+
 @router.post("/profile/nurse", response_model=StandardResponse)
 async def update_nurse_profile(
     years_of_experience: str = Form(...),
@@ -695,6 +747,7 @@ async def update_nurse_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    await _require_nurse_applicant(db, current_user)
     # Upload documents to Cloudinary concurrently
     async def upload_single_doc(doc_file: UploadFile):
         result = await asyncio.to_thread(
@@ -737,7 +790,14 @@ async def update_nurse_profile(
         )
         db.add(profile)
     
+    from app.modules.admin.models import AccountReview
+    last_review = (await db.execute(select(AccountReview.action).where(AccountReview.user_id == current_user.id)
+                                    .order_by(AccountReview.id.desc()).limit(1))).scalar_one_or_none()
+    if last_review in ("changes_requested", "rejected"):
+        # Close the earlier decision: the application is back in the queue (not "changes requested" any more).
+        db.add(AccountReview(user_id=current_user.id, staff_id=None, action="resubmitted"))
     current_user.user_type = UserTypeEnum.nurse
+    current_user.account_status = AccountStatusEnum.pending  # (re)submitted credentials always go back to review
     current_user.gender = gender
     db.add(current_user)
     from app.modules.admin.notify import notify_admins
@@ -766,6 +826,8 @@ async def update_driver_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    if not settings.RIDES_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
     """
     **Deprecated** - single-shot multipart submit of the whole driver profile.
     Use the incremental steps instead: `PATCH /users/profile/driver/personal`
@@ -1018,7 +1080,8 @@ async def toggle_online_status(
     Toggle the nurse or driver's online status.
     Pass `is_online: true` to go online, `false` to go offline.
     """
-    if current_user.user_type not in [UserTypeEnum.nurse, UserTypeEnum.driver]:
+    allowed = [UserTypeEnum.nurse, UserTypeEnum.driver] if settings.RIDES_ENABLED else [UserTypeEnum.nurse]
+    if current_user.user_type not in allowed:
         from fastapi import HTTPException, status
         raise HTTPException(status_code=403, detail="Only nurses and drivers can toggle online status")
     

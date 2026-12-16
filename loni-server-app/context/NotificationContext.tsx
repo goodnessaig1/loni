@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import notifee, { EventType } from '@notifee/react-native';
 import { registerForPushNotificationsAsync } from '../utils/notifications';
 import { registerPushToken } from '../lib/pushRegistration';
@@ -6,16 +6,14 @@ import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import { AuthContext } from './AuthContext';
 import { apiClient } from '../api/client';
-import { router } from 'expo-router';
-import { connectCallSocket, disconnectCallSocket, setSocketUserType } from '../api/socket';
+import { connectCallSocket, disconnectCallSocket } from '../api/socket';
 import { applyServerCallEvent, acceptCallDirect, rejectCallDirect } from '../lib/callEvents';
 import { useCallStore } from '../store/callStore';
 import { setupCallKeep } from '../lib/callKeepService';
 import { setupVoipPush } from '../lib/voipPush';
 import { requestMicrophonePermission } from '../lib/permissions';
-import { handleAccountApproved, registerAuthRefresh } from '../lib/accountStatus';
-import { applyServerRideEvent, parseRideData, acceptRideDirect, declineRideDirect, openRideRequest } from '../lib/rideEvents';
-import { applyPartnerEvent, registerPartnerSignOut } from '../lib/partnerEvents';
+import { weekLabel } from '../lib/pregnancy';
+import { handleAccountApproved, handleApplicationChangesRequested, registerAuthRefresh } from '../lib/accountStatus';
 
 interface NotificationContextType {
   pushToken: string | null;
@@ -26,19 +24,14 @@ const NotificationContext = createContext<NotificationContextType | null>(null);
 export const NotificationProvider = ({ children }: { children: React.ReactNode }) => {
   const [pushToken, setPushToken] = useState<string | null>(null);
 
-  const { user, refreshUser, logoutUser } = useContext(AuthContext);
-  // Push handlers are registered once; they read the current role from here.
-  const userTypeRef = useRef<string | undefined>(user?.user_type);
-  userTypeRef.current = user?.user_type;
-  setSocketUserType(user?.user_type);
+  const { user, refreshUser } = useContext(AuthContext);
 
   useEffect(() => {
     // Let module-scope code (the call socket, FCM tap handlers) trigger a
     // user refresh after an account-approval event - `refreshUser` lives on
     // the React context and can't be imported directly there.
     registerAuthRefresh(refreshUser);
-    registerPartnerSignOut(logoutUser);
-    return () => { registerAuthRefresh(null); registerPartnerSignOut(null); };
+    return () => { registerAuthRefresh(null); };
   }, [refreshUser]);
 
   useEffect(() => {
@@ -73,48 +66,16 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
         return;
       }
 
-      // A partner's updates about the mother's ride / pregnancy (same split as api/socket.ts).
-      if (userTypeRef.current === 'partner' && typeof data?.type === 'string'
-          && (data.type.startsWith('ride_') || data.type.startsWith('partner_') || data.type === 'pregnancy_update')) {
-        applyPartnerEvent(data.type, parseRideData(data));
+      // Staff asked for changes to the application: open the credentials form with their reason
+      // (the push body carries it).
+      if (data?.type === 'application_changes_requested') {
+        handleApplicationChangesRequested(remoteMessage.notification?.body);
         return;
       }
 
-      // Emergency ride dispatch events (driver side).
-      if (typeof data?.type === 'string' && data.type.startsWith('ride_')) {
-        const parsed = parseRideData(data);
-        applyServerRideEvent(data.type, parsed);
-        if (data.type === 'ride_request' && Platform.OS === 'android') {
-          const { AndroidImportance } = require('@notifee/react-native');
-          const rideId = Number(parsed.ride_id ?? parsed.id);
-          const channelId = await notifee.createChannel({
-            id: 'ride_requests',
-            name: 'Emergency Ride Requests',
-            vibration: true,
-            importance: AndroidImportance.HIGH,
-            sound: 'notification',
-          });
-          await notifee.displayNotification({
-            id: `ride-${rideId}`,
-            title: 'Emergency Transport Request',
-            body: `${parsed.pickup_address || 'A mother'} → ${parsed.dropoff_name || 'hospital'}`,
-            data: { type: 'ride_request', ride_id: String(rideId) },
-            android: {
-              channelId,
-              importance: AndroidImportance.HIGH,
-              pressAction: { id: 'default', launchActivity: 'default' },
-              actions: [
-                { title: 'Decline', pressAction: { id: 'ride_decline' } },
-                { title: 'Accept', pressAction: { id: 'ride_accept', launchActivity: 'default' } },
-              ],
-            },
-          });
-        } else if (['ride_taken', 'ride_cancelled'].includes(data.type)) {
-          const rideId = Number(parsed.ride_id ?? parsed.id);
-          await notifee.cancelNotification(`ride-${rideId}`).catch(() => {});
-        }
-        return;
-      }
+      // Support-partner and ride events belong to the mother app (partners moved there; rides are off).
+      if (typeof data?.type === 'string'
+          && (data.type.startsWith('ride_') || data.type.startsWith('partner_') || data.type === 'pregnancy_update')) return;
 
       if (data?.type) {
         const parsed: any = { ...data };
@@ -138,7 +99,8 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
                 callerName = parsed.caller.name || callerName;
                 profilePic = parsed.caller.profile_picture;
                 if (parsed.caller.trimester) {
-                   subtitle = `\n${parsed.caller.trimester} • Week ${parsed.caller.pregnancy_week || '?'}`;
+                   const week = weekLabel(parsed.caller.pregnancy_week);
+                   subtitle = `\n${parsed.caller.trimester}${week ? ` • ${week}` : ''}`;
                 } else if (parsed.caller.hospital_affiliation) {
                    subtitle = `\n${parsed.caller.hospital_affiliation}`;
                 }
@@ -198,21 +160,6 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
      *    foreground and the same notification is still showing/tapped.
      */
     return notifee.onForegroundEvent(async ({ type, detail }) => {
-      // Ride-request action buttons / body tap.
-      const rideData = detail.notification?.data as any;
-      if (rideData?.type === 'ride_request') {
-        const rideId = Number(rideData.ride_id);
-        await notifee.cancelNotification(detail.notification!.id!).catch(() => {});
-        if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'ride_accept') {
-          try { await acceptRideDirect(rideId); router.replace(`/driver/overview/${rideId}` as any); } catch {}
-        } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'ride_decline') {
-          try { await declineRideDirect(rideId); } catch {}
-        } else if (type === EventType.PRESS) {
-          openRideRequest(rideId);
-        }
-        return;
-      }
-
       const callId = detail.notification?.data?.call_id;
       if (!callId) return;
       const id = Number(callId);
@@ -259,10 +206,6 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       const data = initial.notification.data as any;
       if (data?.type === 'incoming_call') {
         require('../lib/callSync').ringIfStillRinging(data);
-      } else if (data?.type === 'ride_request' && data.ride_id) {
-        // Cold start from a ride-request notification: open the request (the sheet fetches the
-        // offer from the server and closes itself if it has already gone).
-        openRideRequest(Number(data.ride_id));
       }
     });
   }, []);
@@ -281,20 +224,8 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
         require('../lib/callSync').ringIfStillRinging(remoteMessage.data);
       } else if (t === 'account_approved') {
         handleAccountApproved();
-      } else if (userTypeRef.current === 'partner') {
-        // Partners open her ride / updates, never the driver's trip screen.
-        const rideId = Number(remoteMessage?.data?.ride_id ?? remoteMessage?.data?.id);
-        if (t === 'pregnancy_update' || t === 'partner_stage_changed') router.push('/partner/pregnancy-updates' as any);
-        else if (t === 'partner_sharing_changed') router.push('/(partner)/profile' as any);
-        else if (t === 'ride_arrived_safely' || t === 'ride_completed' || t === 'ride_cancelled') router.push('/partner/notifications' as any);
-        else if (typeof t === 'string' && t.startsWith('ride_') && rideId) router.push(`/partner/ride/${rideId}` as any);
-      } else if (typeof t === 'string' && t.startsWith('ride_')) {
-        const parsed = parseRideData(remoteMessage.data);
-        const rideId = Number(parsed.ride_id ?? parsed.id);
-        if (t === 'ride_request') openRideRequest(rideId);
-        else if (['ride_accepted', 'ride_started', 'ride_driver_arrived'].includes(t)) {
-          router.push(`/driver/trip/${rideId}`);
-        }
+      } else if (t === 'application_changes_requested') {
+        handleApplicationChangesRequested(remoteMessage?.notification?.body);
       }
     };
 
@@ -304,9 +235,17 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     return () => unsubscribeOpened();
   }, []);
 
+  // Only nurse accounts are rung or told about approvals here. A mother, support partner or driver
+  // who signs in only sees the "not supported" screen: registering this phone's push token (or
+  // opening the call socket) for them would move their pushes away from the LONI app on this phone.
+  const isNurse = user?.user_type === 'nurse';
+  const userKey = isNurse ? user!.id : null;
+  // The backend refuses the call socket for a suspended account (close 4401): don't retry it forever.
+  const socketKey = isNurse && user!.account_status !== 'suspended' ? user!.id : null;
+
   useEffect(() => {
     async function initPush() {
-      if (!user) return;
+      if (!userKey) return;
 
       const token = await registerForPushNotificationsAsync();
       if (token) {
@@ -324,7 +263,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     initPush();
 
     // Firebase rotates tokens from time to time; without this, pushes stop until the app is reopened.
-    if (!user) return;
+    if (!userKey) return;
     const Notifications = require('expo-notifications');
     const sub = Notifications.addPushTokenListener(({ data }: { data: string }) => {
       if (typeof data !== 'string' || !data) return;
@@ -332,31 +271,28 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       registerPushToken(data).catch((e) => console.error('[Push] Re-register after token change failed', e));
     });
     return () => sub.remove();
-  }, [user]);
+  }, [userKey]);
+
+  // Only an approved nurse takes calls, so only she is asked for the microphone. An applicant used to get the
+  // prompt in the middle of her application form, with no call in sight.
+  const micKey = isNurse && user!.account_status === 'active' ? user!.id : null;
 
   useEffect(() => {
-    // Proactive microphone permission: app/(auth)/permissions.tsx already
-    // requests this during signup, but that onboarding screen is only ever
-    // shown to brand-new, unauthenticated users - existing Nurse accounts
-    // that registered before this flow existed skip it entirely and would
-    // otherwise hit the old "prompt appears mid-call" behavior on their
-    // next incoming call. This is especially important on this app, since
-    // the Nurse is the one who has to *accept* calls immediately -
-    // requestMicrophonePermission is a safe no-op if already
-    // granted/blocked, so calling it here, once per app launch as soon as
-    // a user is authenticated, closes that gap without ever showing a
-    // duplicate or unwanted dialog.
-    if (user) {
+    // Proactive microphone permission, so the prompt never appears mid-call: the nurse is the one who has
+    // to *accept* calls immediately. This is the only place the app asks (sign-up goes straight to the
+    // application form). requestMicrophonePermission is a safe no-op if already granted/blocked, so
+    // calling it once per app launch never shows a duplicate dialog.
+    if (micKey) {
       requestMicrophonePermission().catch((e) =>
         console.error('[Permissions] Microphone bootstrap failed', e)
       );
     }
-  }, [user]);
+  }, [micKey]);
 
   useEffect(() => {
     // Issue 1/2/8: open the real-time signaling socket as soon as we have
     // an authenticated (Nurse) user, and tear it down on logout.
-    if (user) {
+    if (socketKey) {
       connectCallSocket();
     } else {
       disconnectCallSocket();
@@ -364,7 +300,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     return () => {
       disconnectCallSocket();
     };
-  }, [user]);
+  }, [socketKey]);
 
   return (
     <NotificationContext.Provider value={{ pushToken }}>

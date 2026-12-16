@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, Image as RNImage, AppState } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, Image as RNImage, AppState, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
@@ -72,6 +72,8 @@ export const CallModals = () => {
   const [connectTimedOut, setConnectTimedOut] = useState(false);
   const minimised = useCallUiStore((s) => s.minimised);
   const micGateOpen = useMicGate((s) => s.open);
+  // True from when the pre-room Modal (calling / "Preparing Audio") is shown until iOS reports it gone.
+  const [preRoomOnScreen, setPreRoomOnScreen] = useState(false);
 
   useCallLogger();
 
@@ -232,7 +234,10 @@ export const CallModals = () => {
   // Full screen, minimised and the ride card are views of the same <LiveKitRoom>, so switching
   // between them never disconnects the call or touches the microphone. Context reaches the call
   // screen through its <Modal>.
-  const roomModalVisible = roomReady && !compact && !minimised;
+  // iOS cannot present a Modal while another is still closing: it drops the new one and leaves an
+  // invisible layer over the app, so the call screen never appeared. The room waits until the
+  // pre-room Modal ("Preparing Audio...") has gone.
+  const roomModalVisible = roomReady && !compact && !minimised && !(Platform.OS === 'ios' && preRoomOnScreen);
   const room = roomReady ? (
     <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
       <CallRoomLifecycle />
@@ -375,6 +380,15 @@ export const CallModals = () => {
   }
 
   const preRoomVisible = !!content && (incomingScreen || !minimised);
+  // Kept on screen while the pre-room Modal fades out, so it doesn't flash empty.
+  const lastPreRoomContent = useRef<React.ReactNode>(null);
+  if (content) lastPreRoomContent.current = content;
+  useEffect(() => {
+    if (preRoomVisible) { setPreRoomOnScreen(true); return; }
+    // onDismiss below normally clears this; never let a missed event keep the call screen away.
+    const fallback = setTimeout(() => setPreRoomOnScreen(false), 800);
+    return () => clearTimeout(fallback);
+  }, [preRoomVisible]);
   const pillVisible = visible && minimised && !compact && !incomingScreen;
   // The permission sheet goes inside whichever call Modal is up; with none (placing a call, or a
   // nurse answering from her dashboard) it gets its own.
@@ -383,21 +397,20 @@ export const CallModals = () => {
   return (
     <>
       {room}
-      {preRoomVisible && (
-        <Modal
-          visible
-          animationType="fade"
-          transparent
-          statusBarTranslucent
-          onRequestClose={() => {
-            if (useMicGate.getState().open) useMicGate.getState().finish('cancelled');
-            else if (!incomingScreen) useCallUiStore.getState().minimise();
-          }}
-        >
-          {content}
-          <MicPermissionSheet />
-        </Modal>
-      )}
+      <Modal
+        visible={preRoomVisible}
+        animationType="fade"
+        transparent
+        statusBarTranslucent
+        onDismiss={() => setPreRoomOnScreen(false)}
+        onRequestClose={() => {
+          if (useMicGate.getState().open) useMicGate.getState().finish('cancelled');
+          else if (!incomingScreen) useCallUiStore.getState().minimise();
+        }}
+      >
+        {content ?? lastPreRoomContent.current}
+        {preRoomVisible && <MicPermissionSheet />}
+      </Modal>
       {pillVisible && (
         <FloatingCallPill
           subtitle={remoteParticipant?.hospital_affiliation || (kind === 'ride' ? 'Your driver' : 'Maternal Health Specialist')}

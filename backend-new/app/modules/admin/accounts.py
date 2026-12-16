@@ -416,7 +416,8 @@ async def account_activity(user_id: str, page: int = Query(1, ge=1), page_size: 
     """Recent rides (drivers) or calls (nurses) for the details panel."""
     user = await _get_user(db, user_id)
     seg = _segment_of(user)
-    _require(staff, SEGMENTS[seg]["view"])
+    if not (seg in ("nurses", "drivers") and staff.can("kyc.review")):  # same access as account_detail
+        _require(staff, SEGMENTS[seg]["view"])
     mother = aliased(User)
     if seg == "drivers":
         base = (select(Ride, mother.name).join(mother, mother.id == Ride.rider_id).where(Ride.driver_id == user.id))
@@ -444,7 +445,8 @@ async def account_reviews(user_id: str, page: int = Query(1, ge=1), page_size: i
     """What mothers said after calls (nurses) or rides (drivers)."""
     user = await _get_user(db, user_id)
     seg = _segment_of(user)
-    _require(staff, SEGMENTS[seg]["view"])
+    if not (seg in ("nurses", "drivers") and staff.can("kyc.review")):  # same access as account_detail
+        _require(staff, SEGMENTS[seg]["view"])
     author = aliased(User)
     if seg == "nurses":
         base = select(Call.rating, Call.feedback, func.coalesce(Call.ended_at, Call.created_at), author.name) \

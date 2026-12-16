@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field, EmailStr
 from typing import Literal, Optional
 from datetime import datetime
 
@@ -27,8 +27,8 @@ class UpdateContactPermissions(BaseModel):
     emergency: Optional[bool] = None
 
 class ChangePasswordRequest(BaseModel):
-    old_password: str
-    new_password: str
+    old_password: str = Field(..., max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 class NurseProfileRequest(BaseModel):
     years_of_experience: Optional[int] = None

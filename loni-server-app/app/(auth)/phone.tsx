@@ -53,7 +53,7 @@ export default function PhoneScreen() {
 
           <CalText style={styles.heading}>Your Phone Number</CalText>
           <HelixaText style={styles.subtext}>
-            We'll send you a verification code to confirm your number
+            We&apos;ll send you a verification code to confirm your number
           </HelixaText>
 
           <Formik

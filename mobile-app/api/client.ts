@@ -42,6 +42,20 @@ export function setSessionExpiredHandler(fn: (() => void) | null) {
   onSessionExpired = fn;
 }
 
+// ---- suspended account ---------------------------------------------------------------------
+// A suspended mother or partner gets 403 on every call (backend api/deps.py get_current_user). Only that
+// exact message counts: other 403s are normal (e.g. maternal endpoints refuse support partners).
+let onAccountSuspended: (() => void) | null = null;
+let suspending = false;
+export function setAccountSuspendedHandler(fn: (() => void) | null) {
+  onAccountSuspended = fn;
+}
+export function isSuspendedError(error: any): boolean {
+  const data = error?.response?.data;
+  const text = `${data?.message ?? ''} ${data?.detail ?? ''}`;
+  return error?.response?.status === 403 && /account has been suspended/i.test(text);
+}
+
 apiClient.interceptors.response.use(
   (response) => {
     markOnline();
@@ -57,6 +71,11 @@ apiClient.interceptors.response.use(
     if (error?.response?.status === 401 && !url.includes('/auth/') && !expiring) {
       expiring = true;
       try { onSessionExpired?.(); } finally { setTimeout(() => { expiring = false; }, 5000); }
+    }
+    // Sign-in shows this message itself (login screen); everywhere else the session ends.
+    if (isSuspendedError(error) && !url.includes('/auth/login') && !suspending) {
+      suspending = true;
+      try { onAccountSuspended?.(); } finally { setTimeout(() => { suspending = false; }, 5000); }
     }
     // A cancelled request (navigated away) has no response either - that's not being offline.
     if (error?.response) markOnline();

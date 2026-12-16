@@ -1,3 +1,4 @@
+import html
 import json
 import asyncio
 import urllib.request
@@ -86,6 +87,10 @@ async def send_otp_email(to_email: str, otp: str, context: str = 'Verification')
     await asyncio.to_thread(_send_otp_email_sync, to_email, otp, context)
 
 def _send_partner_invite_email_sync(to_email: str, inviter_name: str, message: str):
+    # Opens Create Account in the mother app (mobile-app app/(auth)/partner-setup.tsx), email prefilled.
+    setup_link = html.escape(f"{settings.PARTNER_SETUP_URL}?" + urllib.parse.urlencode(
+        {"email": to_email, "inviter": inviter_name or ""}, quote_via=urllib.parse.quote))
+    web_link = f"{settings.FRONTEND_URL}/verify?email={urllib.parse.quote(to_email)}"
     html_content = f"""
       <!DOCTYPE html>
       <html>
@@ -122,8 +127,12 @@ def _send_partner_invite_email_sync(to_email: str, inviter_name: str, message: s
                 Download the Loni app to stay connected, receive emergency updates, and support their journey.
               </p>
               <div style="margin-top: 30px; margin-bottom: 20px;">
-                <a href="{settings.FRONTEND_URL}/verify?email={urllib.parse.quote(to_email)}" style="background-color: #D62D88; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; display: inline-block;">Accept Invitation</a>
+                <a href="{setup_link}" style="background-color: #D62D88; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; display: inline-block;">Accept Invitation</a>
               </div>
+              <p style="color: #999999; font-size: 12px; margin-top: 10px;">
+                Open this email on the phone where the Loni app is installed. Button not working?
+                <a href="{web_link}" style="color: #D62D88;">Set up your account on the web</a>.
+              </p>
             </div>
             <div class="footer">
               <p>&copy; {datetime.now().year} Loni. All rights reserved.</p>

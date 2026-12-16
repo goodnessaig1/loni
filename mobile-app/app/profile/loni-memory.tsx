@@ -166,7 +166,7 @@ export default function LoniMemoryScreen() {
           >
             <Feather name="arrow-left" size={24} color={colors.text} />
           </TouchableOpacity>
-          <HelixaText className="text-[18px]" weight="bold">Loni's Understanding</HelixaText>
+          <HelixaText className="text-[18px]" weight="bold">Loni&apos;s Understanding</HelixaText>
         </View>
       </Reveal>
 

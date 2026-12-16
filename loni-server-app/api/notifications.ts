@@ -1,8 +1,8 @@
 import { apiClient } from './client';
 
-export type NotificationType = 'ride_contact_alert' | 'pregnancy_update' | 'location_shared' | string;
+export type NotificationType = string;
 
-export interface PartnerNotification {
+export interface AppNotification {
   id: number;
   type: NotificationType;
   title: string;
@@ -14,7 +14,7 @@ export interface PartnerNotification {
 
 export interface NotificationsResponse {
   unread_count: number;
-  notifications: PartnerNotification[];
+  notifications: AppNotification[];
 }
 
 export const notificationsApi = {

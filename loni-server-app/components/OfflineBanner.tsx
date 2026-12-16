@@ -19,7 +19,7 @@ export function OfflineBanner() {
       accessibilityLiveRegion="polite">
       <View style={styles.pill}>
         <Feather name="wifi-off" size={14} color="#FFFFFF" />
-        <Text style={styles.text}>You're offline. Reconnecting…</Text>
+        <Text style={styles.text}>You&apos;re offline. Reconnecting…</Text>
       </View>
     </Animated.View>
   );

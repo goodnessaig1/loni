@@ -24,8 +24,16 @@ export default function VerificationProgressScreen() {
     if (user?.account_status === 'active') {
       navigatedRef.current = true;
       router.replace('/(auth)/approved' as any);
+    } else if (user?.review?.state === 'changes_requested' || user?.review?.state === 'rejected') {
+      // The reviewer sent it back: show what to fix and let her resubmit.
+      navigatedRef.current = true;
+      router.replace({ pathname: '/(auth)/complete-profile-nurse', params: { review: user.review.state, reason: user.review.reason ?? '' } });
+    } else if (user?.account_status === 'suspended') {
+      // Application rejected while waiting.
+      navigatedRef.current = true;
+      router.replace({ pathname: '/(auth)/not-supported', params: { reason: 'suspended' } });
     }
-  }, [user?.account_status]);
+  }, [user?.account_status, user?.review?.state, user?.review?.reason]);
 
   // React immediately if the user object is already (or becomes) active -
   // e.g. a push / WebSocket approval landed while this screen was mounted.
@@ -55,8 +63,7 @@ export default function VerificationProgressScreen() {
   );
 
   const handleCheckBack = async () => {
-    await logoutUser();
-    router.replace('/(auth)');
+    await logoutUser(); // also takes the app back to the welcome screen
   };
 
   return (
@@ -78,7 +85,7 @@ export default function VerificationProgressScreen() {
           <CalText style={styles.heading}>Verification in Progress</CalText>
         
           <HelixaText style={styles.subtitle}>
-            We're reviewing your information.
+            We&apos;re reviewing your information.
           </HelixaText>
         </Reveal>
 
@@ -90,7 +97,7 @@ export default function VerificationProgressScreen() {
           />
 
           <HelixaText style={styles.footerNote}>
-            This usually takes 24-48 hours. We'll notify you once your verification is complete.
+            This usually takes 24-48 hours. We&apos;ll notify you once your verification is complete.
           </HelixaText>
         </Reveal>
       </View>

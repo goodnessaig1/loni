@@ -18,22 +18,17 @@ type Key = keyof AccountPrefs;
 /**
  * Which switches each role sees. Every one is honoured: `incoming_calls` and `push` by the server
  * (account module + NotificationService), `call_sounds` by this device's ringtone (lib/localPrefs.ts).
- * Safety pushes (emergency alerts, ride and call events) always go out.
+ * `messages` and `app_updates` are server prefs too (`app_updates` is new on the backend).
+ * Safety pushes (emergency alerts and call events) always go out.
  */
-const PUSH_NOTE = 'Emergency alerts and call or trip updates always come through';
+const PUSH_NOTE = 'Emergency alerts and call updates always come through';
 const ROWS: Record<string, Array<{ key: Key; title: string; subtitle: string; disabled?: boolean }>> = {
   nurse: [
     { key: 'incoming_calls', title: 'Incoming calls', subtitle: 'Ring me when a mother needs a nurse' },
     { key: 'call_sounds', title: 'Call sounds', subtitle: 'Play a ringtone for incoming calls' },
+    { key: 'messages', title: 'Messages', subtitle: 'Receive message notifications' },
+    { key: 'app_updates', title: 'App Updates', subtitle: 'Stay informed about new features' },
     { key: 'push', title: 'Other notifications', subtitle: PUSH_NOTE },
-  ],
-  driver: [
-    { key: 'call_sounds', title: 'Call sounds', subtitle: 'Play a ringtone when a passenger calls' },
-    { key: 'push', title: 'Other notifications', subtitle: PUSH_NOTE },
-  ],
-  partner: [
-    { key: 'push', title: 'Push notifications', subtitle: "Her pregnancy updates. Emergency alerts always come through" },
-    { key: 'sms_alerts', title: 'SMS alerts', subtitle: 'Coming soon', disabled: true },
   ],
 };
 
@@ -64,7 +59,7 @@ export default function SettingsScreen() {
   const { user, logoutUser } = useAuth();
   const { data: prefs } = useAccountSettings();
   const update = useUpdateSetting();
-  const rows = ROWS[user?.user_type ?? ''] ?? ROWS.partner;
+  const rows = ROWS[user?.user_type ?? ''] ?? ROWS.nurse;
 
   const set = (key: Key, value: boolean) =>
     update.mutate({ [key]: value }, {

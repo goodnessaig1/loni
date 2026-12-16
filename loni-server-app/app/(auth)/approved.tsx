@@ -8,33 +8,26 @@ import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
 import { Reveal } from '../../components/motion';
 import { useAuth } from '../../hooks/useAuth';
-import { getPostAuthRoute } from '../../lib/driverOnboarding';
+import { getPostAuthRoute } from '../../lib/postAuthRoute';
 
 const BRAND = '#D62D88';
 
 /**
- * Figma "You're Ready to Support Mothers" (nurse) / "You're Ready to Drive" (driver):
- * shown once, right after an admin approves the account, then on to the role's dashboard.
+ * Figma "You're Ready to Support Mothers": shown once, right after an admin
+ * approves the nurse account, then on to the dashboard.
  */
 export default function ApprovedScreen() {
   const { user, refreshUser } = useAuth();
-  const isDriver = user?.user_type === 'driver';
 
   // The approval may have arrived by push before the cached user was refreshed.
   useEffect(() => {
     if (user && user.account_status !== 'active') refreshUser?.().catch(() => {});
   }, [user?.account_status]);
 
-  const vehicle = [user?.driver_profile?.vehicle_brand, user?.driver_profile?.vehicle_model].filter(Boolean).join(' ');
-  const rows: Array<[string, string]> = isDriver
-    ? [
-        ['Vehicle', vehicle || '—'],
-        ['Plate number', user?.driver_profile?.plate_number || '—'],
-      ]
-    : [
-        ['Hospital', user?.nurse_profile?.hospital_affiliation || '—'],
-        ['Experience', user?.nurse_profile?.years_of_experience != null ? `${user.nurse_profile.years_of_experience} years` : '—'],
-      ];
+  const rows: Array<[string, string]> = [
+    ['Hospital', user?.nurse_profile?.hospital_affiliation || '—'],
+    ['Experience', user?.nurse_profile?.years_of_experience != null ? `${user.nurse_profile.years_of_experience} years` : '—'],
+  ];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -49,11 +42,9 @@ export default function ApprovedScreen() {
         </Reveal>
 
         <Reveal index={1} style={{ alignItems: 'center' }}>
-          <CalText style={styles.heading}>{isDriver ? "You're Ready to Drive" : "You're Ready to Support Mothers"}</CalText>
+          <CalText style={styles.heading}>{"You're Ready to Support Mothers"}</CalText>
           <HelixaText style={styles.subtitle}>
-            {isDriver
-              ? "Your account has been verified. Go online whenever you're available and we'll send nearby emergency requests your way."
-              : "Your account has been verified. Go online whenever you're available and mothers who need a nurse can reach you."}
+            {"Your account has been verified. Go online whenever you're available and mothers who need a nurse can reach you."}
           </HelixaText>
         </Reveal>
 

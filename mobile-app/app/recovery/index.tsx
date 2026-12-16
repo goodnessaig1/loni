@@ -89,7 +89,7 @@ export default function RecoveryPlanScreen() {
         </Reveal>
 
         <Reveal index={3}>
-        <HelixaText weight="bold" style={styles.sectionTitle}>Today's Tasks</HelixaText>
+        <HelixaText weight="bold" style={styles.sectionTitle}>Today&apos;s Tasks</HelixaText>
         </Reveal>
 
         {/* Task List */}

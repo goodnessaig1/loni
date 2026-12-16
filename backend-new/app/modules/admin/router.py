@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query, HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -48,6 +49,12 @@ async def get_users_by_status(
         query = query.where(User.account_status == account_status)
     if user_type:
         query = query.where(User.user_type == user_type)
+    else:
+        # No type filter: only the kinds of account this staff member may view (users.view alone must not
+        # list nurses and drivers).
+        hidden = [t for t, perm in VIEW_PERMISSION.items() if not staff.can(perm)]
+        if hidden:
+            query = query.where(or_(User.user_type.is_(None), User.user_type.notin_(hidden)))
         
     result = await db.execute(query)
     users = result.scalars().all()

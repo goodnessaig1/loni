@@ -6,6 +6,7 @@ import { HelixaText } from '../HelixaText';
 import { useTheme } from '../../context/ThemeContext';
 import type { ChatMeta } from '../../hooks/useAIChat';
 import { handoffApi } from '../../api/handoff';
+import { FEATURES } from '../../lib/features';
 
 const ICONS: Record<string, React.ComponentProps<typeof Feather>['name']> = {
   request_ride: 'truck',
@@ -22,7 +23,10 @@ const ICONS: Record<string, React.ComponentProps<typeof Feather>['name']> = {
 export const SafetyActions = ({ meta, sessionId }: { meta?: ChatMeta; sessionId?: string | null }) => {
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  if (!meta || meta.actions.length === 0) return null;
+  // Rides are out of the MVP (the server does not mount /rides), but triage still offers one in emergencies:
+  // never show a button that dead-ends at a failing screen when she needs help now.
+  const actions = (meta?.actions ?? []).filter((a) => FEATURES.rides || a.type !== 'request_ride');
+  if (!meta || actions.length === 0) return null;
 
   const emergency = meta.urgency === 'emergency';
   const urgent = meta.urgency === 'urgent';
@@ -66,7 +70,7 @@ export const SafetyActions = ({ meta, sessionId }: { meta?: ChatMeta; sessionId?
           </HelixaText>
         </View>
       )}
-      {meta.actions.map((a, i) => {
+      {actions.map((a, i) => {
         const primary = i === 0 && (emergency || urgent);
         return (
           <TouchableOpacity

@@ -87,7 +87,8 @@ def _participant_info(user: User) -> ParticipantInfo:
         id=data["id"],
         name=data["name"],
         user_type=data.get("user_type"),
-        profile_picture=data.get("profile_picture"),
+        profile_picture=data.get("profile_picture") or ((nurse_profile.get("verification_documents") or {}).get("photo")
+                                                         if isinstance(nurse_profile.get("verification_documents"), dict) else None),
         trimester=data.get("trimester"),
         pregnancy_week=data.get("pregnancyWeek") or data.get("pregnancy_week"),
         hospital_affiliation=nurse_profile.get("hospital_affiliation"),
@@ -226,10 +227,17 @@ class CallService:
                 User.id.not_in(busy),
             )
             .order_by(last_answer.c.last.is_not(None), last_answer.c.last.asc())
-            .limit(settings.CALL_RING_MAX_NURSES + 1)
+            .limit(500)
         )
-        ids = (await db.execute(stmt)).scalars().all()
-        return [i for i in ids if i != exclude][: settings.CALL_RING_MAX_NURSES]
+        ids = [i for i in (await db.execute(stmt)).scalars().all() if i != exclude]
+        # A nurse who turned off "incoming calls" in her settings is not rung (and takes no ring slot).
+        from app.modules.account.models import UserSettings
+        from app.modules.account.service import effective
+        if ids:
+            rows = (await db.execute(select(UserSettings).where(UserSettings.user_id.in_(ids)))).scalars().all()
+            off = {r.user_id for r in rows if not effective(r.prefs)["incoming_calls"]}
+            ids = [i for i in ids if i not in off]
+        return ids[: settings.CALL_RING_MAX_NURSES]
 
     @staticmethod
     async def rung_ids(db: AsyncSession, call: Call) -> list[str]:
@@ -264,6 +272,9 @@ class CallService:
         """Who may be rung. A ride call goes only to the other party of an active ride the caller is on;
         any other call goes to a nurse (a named one, or every online nurse)."""
         if request.ride_id is not None:
+            from app.core.config import settings
+            if not settings.RIDES_ENABLED:  # ride dispatch is off: no ride calls either
+                raise HTTPException(status_code=404, detail="Ride not found")
             ride = await db.get(Ride, request.ride_id)
             if not ride or caller_id not in (ride.rider_id, ride.driver_id):
                 raise HTTPException(status_code=404, detail="Ride not found")
@@ -321,7 +332,10 @@ class CallService:
         """Close an answered call: timestamps, talk time, participants. Caller commits."""
         call.status = status
         call.ended_at = datetime.now(timezone.utc)
-        basis = call.started_at or call.answered_at
+        # Talk time runs from when both people were in the room (started_at, set by the LiveKit webhook,
+        # the only path to CONNECTED). Counting from answered_at gave a call that never connected the
+        # whole wait as talk time (a 2-minute "call" in the nurse's stats after a failed connect).
+        basis = call.started_at
         if basis:
             if basis.tzinfo is None:
                 basis = basis.replace(tzinfo=timezone.utc)
@@ -450,7 +464,7 @@ class CallService:
         # ...and so do the answerer's OTHER phones (signed in on two devices): same event, flagged so
         # the phone that answered ignores it (loni-server-app `answering` set). Nurse/driver app only:
         # the mother app's call_accepted handler is for calls she placed.
-        if nurse.user_type in (UserTypeEnum.nurse, UserTypeEnum.driver):
+        if nurse.user_type == UserTypeEnum.nurse:
             spawn(_emit(nurse_id, "call_accepted", "Call answered", "You answered this call on another device.",
                         {**taken, "answered_here": True}))
 

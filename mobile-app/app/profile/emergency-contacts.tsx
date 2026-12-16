@@ -40,7 +40,7 @@ export default function EmergencyContactsScreen() {
     setIsResending(true);
     try {
       const res = await emergencyContactsApi.resendInvite(manageId);
-      Toast.show({ type: 'success', text1: 'Invite sent again', text2: res.message });
+      Toast.show({ type: 'success', text1: 'Invite sent', text2: res.message || 'We emailed the invitation again.' });
       setManageId(null);
     } catch (e: any) {
       Toast.show({ type: 'error', text1: 'Could not resend', text2: e?.response?.data?.message || 'Please try again.' });
@@ -185,7 +185,7 @@ export default function EmergencyContactsScreen() {
             </View>
             <CalText className="text-[20px] mb-2">No Support Partners</CalText>
             <HelixaText className="text-center text-gray-500 text-[15px] px-8 leading-6">
-              You haven't added anyone yet. Add a partner so they can receive updates and help in an emergency.
+              You haven&apos;t added anyone yet. Add a partner so they can receive updates and help in an emergency.
             </HelixaText>
           </View>
           </Reveal>
