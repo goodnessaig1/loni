@@ -17,8 +17,11 @@ import { EmergencyContactsProvider } from '../context/EmergencyContactsContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import { CallModals } from '../components/CallModals';
 import { RideTrackerHost } from '../components/RideTrackerModal';
+import { FEATURES } from '../lib/features';
 import { useSubscriptionSync } from '../hooks/useSubscription';
 import { useSyncTimezone } from '../hooks/useCheckins';
+import { useAuth } from '../hooks/useAuth';
+import { accountRole } from '../lib/postAuthRoute';
 
 import '../global.css';
 
@@ -30,11 +33,22 @@ import { OfflineBanner } from '../components/OfflineBanner';
 SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 400, fade: true });
 
+/**
+ * Background syncs that only make sense for a mother: her subscription, and her timezone for Loni's daily
+ * check-ins. Mounted only while a mother is signed in, so a support partner or a nurse account never sends
+ * these requests (a partner's timezone row would also block deleting the partner account on the server).
+ */
+function MotherSync() {
+  useSubscriptionSync();
+  useSyncTimezone();
+  return null;
+}
+
 /** Inside the providers so it can read the theme: the stack's background must follow it, or page transitions flash white in dark mode. */
 function ThemedShell() {
   const { colors } = useTheme();
-  useSubscriptionSync();
-  useSyncTimezone();
+  const { user } = useAuth();
+  const isMother = accountRole(user) === 'mother';
   useEffect(() => { SplashScreen.hide(); }, []);
   return (
     <>
@@ -43,10 +57,12 @@ function ThemedShell() {
         {/* Faded in from the launch logo; a slide here showed the logo being pushed off to the left. */}
         <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(partner)" options={{ animation: 'fade' }} />
         {/* Opened in place of the chat tab, so a fade reads as the same screen settling rather than a new page sliding over it. */}
         <Stack.Screen name="chat/conversation" options={{ animation: 'fade', animationDuration: 200 }} />
       </Stack>
-      <RideTrackerHost />
+      {isMother && <MotherSync />}
+      {FEATURES.rides && isMother && <RideTrackerHost />}
       <CallModals />
       <OfflineBanner />
       <StatusBar style="auto" />

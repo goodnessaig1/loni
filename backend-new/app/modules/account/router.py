@@ -92,3 +92,60 @@ async def _forward(msg: SupportMessage) -> None:
         await send_plain_email(settings.SUPPORT_EMAIL, f"[LONI support #{msg.id}] {msg.subject}", body, reply_to=msg.email)
     except Exception as e:  # never fail the request because email is down
         logger.warning("support email forward failed for #%s: %s", msg.id, e)
+
+
+class DeleteAccountIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.delete("", dependencies=[Depends(limit("account.delete", 5, 3600, "Too many attempts. Please try again later."))])
+async def delete_account(body: DeleteAccountIn, current_user: User = Depends(get_current_user),
+                         db: AsyncSession = Depends(get_db)):
+    """Permanently delete the signed-in account (mother, partner or nurse) after confirming the password.
+
+    Removes every row that references her (maternal records, journal, check-ins, community, calls she placed,
+    subscription, devices, settings, notifications) and her Loni AI chats. A mother's support partners exist only
+    for her, so their accounts are removed too (they are told and signed out). Existing tokens stop working because
+    the account no longer exists."""
+    from fastapi import HTTPException
+    from sqlalchemy import select
+    from app.core.security import verify_password
+    from app.modules.users import partner_sync
+    from app.modules.users.models import EmergencyContact, UserTypeEnum
+    from app.modules.users.purge import purge_user, purge_user_documents
+
+    try:
+        ok = verify_password(body.password, current_user.password or "")
+    except Exception:  # e.g. an invited partner's placeholder hash
+        ok = False
+    if not ok:
+        raise HTTPException(status_code=400, detail="Incorrect password")
+
+    uid, name = current_user.id, (current_user.name or "Your contact")
+    partners, mother_id = [], None
+    if current_user.user_type == UserTypeEnum.partner:
+        mother_id = (await db.execute(select(EmergencyContact.user_id)
+                                      .where(EmergencyContact.contact_user_id == uid))).scalars().first()
+    else:
+        contacts = (await db.execute(select(EmergencyContact).where(EmergencyContact.user_id == uid))).scalars().all()
+        for c in contacts:
+            partner = await db.get(User, c.contact_user_id)
+            if partner is not None and partner.user_type == UserTypeEnum.partner:
+                partners.append(partner)
+
+    for partner in partners:
+        await partner_sync.tell(None, partner.id, "partner_removed", "Connection ended",
+                                f"{name.split(' ')[0]} closed her LONI account.", {}, log=False)
+        await purge_user(db, partner)
+    await purge_user(db, current_user)
+    if mother_id:
+        await partner_sync.tell(db, mother_id, "partner_left", "Support partner left",
+                                f"{name} will no longer receive your updates and alerts.", {})
+    await db.commit()
+    try:
+        from app.modules.rides.services.ride_service import forget_contacts
+        forget_contacts(uid)
+    except Exception:
+        pass
+    await purge_user_documents(uid)
+    return {"success": True, "message": "Your account has been deleted", "data": None}

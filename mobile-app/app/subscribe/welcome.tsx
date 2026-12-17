@@ -2,7 +2,8 @@ import React from 'react';
 import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -44,7 +45,7 @@ export default function WelcomeToPlusScreen() {
         <Reveal index={4}>
         <PressableScale
           activeOpacity={0.85}
-          onPress={() => router.replace('/(tabs)')}
+          onPress={() => router.dismissTo('/(tabs)')}
           accessibilityRole="button"
           style={{ height: 56, borderRadius: 28, backgroundColor: BRAND.pink, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginBottom: 24 }}
         >

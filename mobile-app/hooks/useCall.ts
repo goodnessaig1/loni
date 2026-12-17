@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { mediaFromResponse } from '../lib/callMedia';
 import { useShallow } from 'zustand/react/shallow';
 import { useCallStore, ParticipantInfo } from '../store/callStore';
 import { apiClient } from '../api/client';
@@ -95,8 +96,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${incomingCallId}/accept`);
       setConnecting({
         callId: incomingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       return response.data;
@@ -113,8 +113,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${existingCallId}/join`);
       setConnecting({
         callId: existingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       return response.data;

@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 
 export type AccountPrefs = Record<
-  'push' | 'email_updates' | 'sms_alerts' | 'incoming_calls' | 'messages' | 'availability_reminders' | 'call_sounds' | 'trip_updates',
+  'push' | 'email_updates' | 'sms_alerts' | 'incoming_calls' | 'messages' | 'availability_reminders' | 'call_sounds' | 'trip_updates' | 'app_updates',
   boolean
 >;
 

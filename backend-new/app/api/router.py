@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from app.core.config import settings
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.users.router import router as users_router
@@ -26,6 +27,7 @@ from app.modules.care.router import router as care_router
 from app.modules.checkins.router import router as checkins_router
 from app.modules.account.router import router as account_router
 from app.modules.knowledge.router import router as knowledge_router
+from app.modules.maternal.router import router as maternal_router, journal_router, admin_router as maternal_admin_router
 
 api_router = APIRouter()
 
@@ -39,22 +41,28 @@ api_router.include_router(admin_overview_router, prefix="/admin", tags=["admin"]
 api_router.include_router(admin_accounts_router, prefix="/admin", tags=["admin-accounts"])
 api_router.include_router(admin_notifications_router, prefix="/admin", tags=["admin-notifications"])
 api_router.include_router(admin_ops_router, prefix="/admin", tags=["admin-operations"])
-api_router.include_router(admin_dispatch_router, prefix="/admin", tags=["admin-dispatch"])
+if settings.RIDES_ENABLED:
+    api_router.include_router(admin_dispatch_router, prefix="/admin", tags=["admin-dispatch"])
 api_router.include_router(admin_community_router, prefix="/admin", tags=["admin-community"])
 api_router.include_router(admin_analytics_router, prefix="/admin", tags=["admin-analytics"])
+api_router.include_router(maternal_admin_router, prefix="/admin/maternal", tags=["admin-maternal"])
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
 api_router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(calls_router, prefix="/calls", tags=["calls"])
 api_router.include_router(calls_ws_router, prefix="/calls", tags=["calls-ws"])
 api_router.include_router(webhooks_router, prefix="/livekit", tags=["webhooks"])
-api_router.include_router(driver_training_router, prefix="/driver-training", tags=["driver-training"])
-api_router.include_router(rides_router, prefix="/rides", tags=["rides"])
+if settings.RIDES_ENABLED:  # riders are out of the MVP
+    api_router.include_router(driver_training_router, prefix="/driver-training", tags=["driver-training"])
+    api_router.include_router(rides_router, prefix="/rides", tags=["rides"])
 api_router.include_router(community_router, prefix="/community", tags=["community"])
 api_router.include_router(subscriptions_router, prefix="/subscriptions", tags=["subscriptions"])
 api_router.include_router(care_router, prefix="/care", tags=["care"])
 api_router.include_router(checkins_router, prefix="/checkins", tags=["checkins"])
 api_router.include_router(account_router, prefix="/account", tags=["account"])
 api_router.include_router(knowledge_router, prefix="/knowledge", tags=["knowledge"])
-api_router.include_router(
-    driver_training_admin_router, prefix="/admin/aptitude", tags=["admin-aptitude"]
-)
+api_router.include_router(maternal_router, prefix="/maternal", tags=["maternal"])
+api_router.include_router(journal_router, prefix="/journal", tags=["journal"])
+if settings.RIDES_ENABLED:
+    api_router.include_router(
+        driver_training_admin_router, prefix="/admin/aptitude", tags=["admin-aptitude"]
+    )

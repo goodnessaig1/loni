@@ -2,7 +2,7 @@ import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 import { babySize, trimesterOf, type PregnancyProgress } from '../../lib/pregnancy';
 
@@ -46,7 +46,7 @@ export const PregnancyCard = ({ progress, onPress }: PregnancyCardProps) => {
       accessibilityLabel={`${stage}. ${title}. ${footer}`}
       style={styles.card}
     >
-      <Image source={require('../../assets/images/baby-feet.png')} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <Image source={require('../../assets/images/baby-feet.webp')} style={StyleSheet.absoluteFill} contentFit="cover" />
       {/* Keeps the white copy readable over the bright blanket. */}
       <LinearGradient
         colors={['rgba(0,0,0,0.22)', 'rgba(0,0,0,0.05)', 'rgba(120,20,70,0.35)']}

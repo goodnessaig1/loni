@@ -190,7 +190,7 @@ async def stream_chat_message(session_id: str, user_id: str, content: str, user=
     # 2b. Second opinion from a small model on anything the rules did not already call an emergency. It can only
     #     raise urgency and fails open (rules only) if it is slow or broken.
     if settings.AI_TRIAGE_CLASSIFIER and result.urgency != Urgency.emergency:
-        recent = (await get_session_messages(session_id))[-5:]
+        recent = await get_session_messages(session_id, limit=5)
         result = classifier.merge(result, await classifier.classify(
             client, get_provider().classifier_model, content, stage, recent,
             max_tokens=get_provider().short_max_tokens), content)
@@ -242,7 +242,7 @@ async def stream_chat_message(session_id: str, user_id: str, content: str, user=
         meta = {**meta, "sources": [*meta.get("sources", []), *kb.sources(knowledge_hits)]}
 
     # 4. Conversation history for context (last 20 messages; it already contains the message just saved)
-    history = (await get_session_messages(session_id))[-20:]
+    history = await get_session_messages(session_id, limit=20)
 
     # 4b. A symptom she reports (not an emergency, not urgent): what Loni still needs to find out, warning signs first,
     #     so it investigates like a nurse instead of replying "see a nurse". Carries on across turns via the saved meta.
@@ -336,6 +336,12 @@ async def get_user_sessions(user_id: str):
     for s in sessions:
         s.pop("_id", None)
     return sessions
+
+async def owns_session(user_id: str, session_id: str) -> bool:
+    """Is this chat hers? A direct lookup: the session list is capped (100 newest), so checking membership in
+    it wrongly refused her older chats."""
+    found = await get_mongo_db()["sessions"].find({"id": session_id, "user_id": user_id}).limit(1).to_list(length=1)
+    return bool(found)
 
 async def delete_chat_session(session_id: str, user_id: str) -> bool:
     db = get_mongo_db()

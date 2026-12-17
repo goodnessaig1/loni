@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, TouchableOpacity, FlatList, Alert, ActivityIndicator } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../../components/HelixaText';
 import { useTheme } from '../../context/ThemeContext';
 import { useRouter } from 'expo-router';

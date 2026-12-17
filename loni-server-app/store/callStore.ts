@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { AgoraMedia } from '../lib/callMedia';
 
 /**
  * Issue 8 fix: previously this store only had three booleans
@@ -27,8 +28,6 @@ export type CallStatus =
   | 'FAILED'
   | 'TIMEOUT';
 
-export type CallKind = 'nurse' | 'ride';
-
 export type ConnectionQuality = 'excellent' | 'good' | 'poor' | 'unknown';
 
 export interface ParticipantInfo {
@@ -48,6 +47,8 @@ interface CallState {
   roomName: string | null;
   roomToken: string | null;
   livekitUrl: string | null;
+  /** Agora calls: where to join (null for a LiveKit call). */
+  agora: AgoraMedia | null;
   // Issue 6 / Issue 7: real participant info (name, trimester, pregnancy
   // week, hospital affiliation, profile picture), replacing the single
   // hardcoded "Mother"/"A Mother" string that used to be all the UI had.
@@ -63,13 +64,10 @@ interface CallState {
   // connects, independent of whether the other side ever joined.
   connectedAt: number | null;
   // Array of multiple incoming requests
-  incomingRequests: Array<{ callId: number; roomName: string; remote: ParticipantInfo | null; kind?: CallKind }>;
+  incomingRequests: Array<{ callId: number; roomName: string; remote: ParticipantInfo | null }>;
   /** Mirrors the local LiveKit mic so UI outside the room (the floating call widget) can show it. */
   micMuted: boolean;
   setMicMuted: (muted: boolean) => void;
-  /** 'nurse' = a mother asking a nurse; 'ride' = the mother and her driver during an emergency ride. */
-  kind: CallKind;
-  rideId: number | null;
 
   // Monotonic guard against a re-delivered/duplicate/out-of-order push or
   // WS message re-opening a call that has already moved on locally
@@ -83,11 +81,11 @@ interface CallState {
   isOutgoing: boolean;
   callerName: string | null;
 
-  setIncomingCall: (callId: number, roomName: string, remote: ParticipantInfo | null, meta?: { kind?: CallKind; rideId?: number | null }) => void;
+  setIncomingCall: (callId: number, roomName: string, remote: ParticipantInfo | null) => void;
   removeIncomingCall: (callId: number) => void;
-  setOutgoingCall: (callId: number, roomName: string, meta?: { kind?: CallKind; rideId?: number | null }, remote?: ParticipantInfo | null) => void;
-  setAccepted: (payload: { roomToken?: string; livekitUrl?: string; remote?: ParticipantInfo | null }) => void;
-  setConnecting: (payload: { callId?: number; roomToken?: string; livekitUrl?: string; remote?: ParticipantInfo | null }) => void;
+  setOutgoingCall: (callId: number, roomName: string, remote?: ParticipantInfo | null) => void;
+  setAccepted: (payload: { roomToken?: string; livekitUrl?: string; agora?: AgoraMedia | null; remote?: ParticipantInfo | null }) => void;
+  setConnecting: (payload: { callId?: number; roomToken?: string; livekitUrl?: string; agora?: AgoraMedia | null; remote?: ParticipantInfo | null }) => void;
   setConnected: (connectedAtMs?: number) => void;
   setReconnecting: () => void;
   setConnectionQuality: (q: CallState['connectionQuality']) => void;
@@ -103,13 +101,12 @@ const initial = {
   roomName: null,
   roomToken: null,
   livekitUrl: null,
+  agora: null,
   remoteParticipant: null,
   connectionQuality: 'unknown' as const,
   connectedAt: null,
   incomingRequests: [],
   micMuted: false,
-  kind: 'nurse' as CallKind,
-  rideId: null,
   lastEventCallId: null,
   lastEventStatus: null,
   isActive: false,
@@ -126,13 +123,12 @@ export const useCallStore = create<CallState>((set, get) => ({
     return current !== null && current !== callId;
   },
 
-  setIncomingCall: (callId, roomName, remote, meta) => set((state) => {
+  setIncomingCall: (callId, roomName, remote) => set((state) => {
     // Avoid duplicates in the array
     const existing = state.incomingRequests.find((r) => r.callId === callId);
     const newRequests = existing
       ? state.incomingRequests
-      : [...state.incomingRequests, { callId, roomName, remote, kind: meta?.kind ?? 'nurse' }];
-    const isFirst = state.callId == null;
+      : [...state.incomingRequests, { callId, roomName, remote }];
 
     // Already on (or placing) a call: just queue the request - never touch the live call's state,
     // or <LiveKitRoom> would unmount and drop it.
@@ -142,8 +138,6 @@ export const useCallStore = create<CallState>((set, get) => ({
 
     return {
       status: 'INCOMING',
-      kind: isFirst ? (meta?.kind ?? 'nurse') : state.kind,
-      rideId: isFirst ? (meta?.rideId ?? null) : state.rideId,
       isIncoming: true,
       isOutgoing: false,
       isActive: false,
@@ -179,7 +173,6 @@ export const useCallStore = create<CallState>((set, get) => ({
           roomName: next.roomName,
           remoteParticipant: next.remote,
           callerName: next.remote?.name ?? null,
-          kind: next.kind ?? 'nurse',
         };
       } else {
         return {
@@ -192,30 +185,29 @@ export const useCallStore = create<CallState>((set, get) => ({
     return { incomingRequests: remaining };
   }),
 
-  setOutgoingCall: (callId, roomName, meta, remote) => set({
+  setOutgoingCall: (callId, roomName, remote) => set({
     status: 'RINGING',
     isOutgoing: true,
     isIncoming: false,
     callId,
     roomName,
-    kind: meta?.kind ?? 'nurse',
-    rideId: meta?.rideId ?? null,
     remoteParticipant: remote ?? null,
     callerName: remote?.name ?? null,
     lastEventCallId: callId,
     lastEventStatus: 'RINGING',
   }),
 
-  setAccepted: ({ roomToken, livekitUrl, remote }) => set((s) => ({
+  setAccepted: ({ roomToken, livekitUrl, agora, remote }) => set((s) => ({
     status: 'ACCEPTED',
     roomToken: roomToken ?? s.roomToken,
     livekitUrl: livekitUrl ?? s.livekitUrl,
+    agora: agora !== undefined ? agora : s.agora,
     remoteParticipant: remote ?? s.remoteParticipant,
     callerName: remote?.name ?? s.callerName,
     lastEventStatus: 'ACCEPTED',
   })),
 
-  setConnecting: ({ callId, roomToken, livekitUrl, remote }) => set((s) => ({
+  setConnecting: ({ callId, roomToken, livekitUrl, agora, remote }) => set((s) => ({
     status: 'CONNECTING',
     callId: callId ?? s.callId,
     isIncoming: false,
@@ -223,6 +215,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     isActive: true, // mounts <LiveKitRoom>; the "Connecting..." UI is shown until status becomes CONNECTED
     roomToken: roomToken ?? s.roomToken,
     livekitUrl: livekitUrl ?? s.livekitUrl,
+    agora: agora !== undefined ? agora : s.agora,
     remoteParticipant: remote ?? s.remoteParticipant,
     callerName: remote?.name ?? s.callerName,
     lastEventStatus: 'CONNECTING',
@@ -260,7 +253,6 @@ export const useCallStore = create<CallState>((set, get) => ({
       roomName: next.roomName,
       remoteParticipant: next.remote,
       callerName: next.remote?.name ?? null,
-      kind: next.kind ?? 'nurse',
       incomingRequests: remaining,
       lastEventStatus: status,
     };

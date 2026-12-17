@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, TouchableOpacity, TextInput, Animated, ActivityIndicator, Modal, FlatList, Image } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../../components/HelixaText';
 import { KeyboardAvoid } from '../../components/KeyboardAvoid';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -296,7 +296,7 @@ export default function ConversationScreen() {
           ) : messages.length === 0 ? (
             <View className="flex-1 justify-center items-center px-6 mt-10">
               <Image 
-                source={require('../../assets/chat-img.png')} 
+                source={require('../../assets/chat-img.webp')} 
                 style={{ width: 160, height: 160 }} 
                 resizeMode="contain" 
               />

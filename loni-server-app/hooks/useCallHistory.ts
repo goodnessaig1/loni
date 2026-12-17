@@ -3,7 +3,7 @@ import { apiClient } from '../api/client';
 import { useAuth } from './useAuth';
 import { format, isToday, isYesterday, formatDistanceToNow } from 'date-fns';
 
-export type CallStatus = 'completed' | 'missed';
+export type CallStatus = 'completed' | 'missed' | 'not_connected';
 
 export type CallRecord = {
   id: string;
@@ -25,7 +25,8 @@ export const useCallHistory = (limit: number = 50) => {
   return useQuery({
     queryKey: ['callHistory', user?.id, limit],
     queryFn: async () => {
-      const res = await apiClient.get(`/calls/history?limit=${limit}`);
+      // The backend accepts limit 1..100.
+      const res = await apiClient.get(`/calls/history?limit=${Math.min(Math.max(Math.floor(limit), 1), 100)}`);
       const formatted: CallRecord[] = res.data.map((call: any): CallRecord => {
         const isCaller = call.caller_id === user?.id;
         const otherUser = isCaller ? call.receiver : call.caller;
@@ -37,10 +38,11 @@ export const useCallHistory = (limit: number = 50) => {
         else timeLabel = format(dateObj, 'MMM d, yyyy');
 
         const durationSeconds = call.duration_seconds || 0;
-        // Talked = completed. Rung but never answered (rejected, timed out, cancelled, failed) = missed.
+        // Talked = completed. Answered but nobody got into the room = not_connected (it was not missed:
+        // she picked up). Rung but never answered (rejected, timed out, cancelled) = missed.
         const st = String(call.status).toUpperCase();
         const isCompleted = durationSeconds > 0 || ['CONNECTED', 'CONNECTING', 'ACCEPTED', 'RECONNECTING'].includes(st);
-        const statusLabel = isCompleted ? 'completed' : 'missed';
+        const statusLabel: CallStatus = isCompleted ? 'completed' : call.answered_at ? 'not_connected' : 'missed';
         
         let durationStr = '';
         let durationFormatted = '';

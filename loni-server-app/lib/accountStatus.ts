@@ -1,5 +1,5 @@
 /**
- * Single place that reacts to the backend telling us a nurse/driver account
+ * Single place that reacts to the backend telling us a nurse account
  * was approved (pending -> active).
  *
  * The backend fires this from `PATCH /admin/users/{id}/status` over THREE
@@ -14,8 +14,10 @@
  * module scope, so NotificationContext registers it here once on mount.
  */
 import { router } from 'expo-router';
+import type { User } from '../context/AuthContext';
+import { getPostAuthRoute } from './postAuthRoute';
 
-type RefreshFn = () => Promise<void>;
+type RefreshFn = () => Promise<User | null>;
 
 let refreshUser: RefreshFn | null = null;
 let lastHandledAt = 0;
@@ -40,7 +42,34 @@ export async function handleAccountApproved() {
     console.warn('[AccountStatus] refresh after approval failed', e);
   }
 
-  // The approval screen shows the role's "You're ready" copy and then routes by role
-  // (a driver to the driver dashboard, a nurse to the nurse tabs).
+  // The approval screen shows the "You're ready" copy and then routes to the nurse tabs.
   router.replace('/(auth)/approved' as any);
+}
+
+/**
+ * The application was rejected or the nurse was suspended (`account_status` -> `suspended` over the
+ * call socket). Refresh the cached user and leave the dashboard / verification screen: the backend
+ * no longer lets this account take calls. A rejected application goes back to the form with the
+ * reviewer's reason, since she may fix it and apply again; a suspended nurse gets the "isn't active"
+ * screen. getPostAuthRoute tells the two apart.
+ */
+export async function handleAccountSuspended() {
+  let fresh: User | null = null;
+  try {
+    fresh = (await refreshUser?.()) ?? null;
+  } catch (e) {
+    console.warn('[AccountStatus] refresh after suspension failed', e);
+  }
+  router.replace(fresh ? getPostAuthRoute(fresh) : { pathname: '/(auth)/not-supported', params: { reason: 'suspended' } });
+}
+
+/**
+ * Staff asked for changes to the nurse application (push `type: application_changes_requested`). The
+ * account stays pending and the backend lets a pending nurse resubmit, so open the credentials form.
+ * The backend puts the staff reason in the push body only (not in `/users/me`), so it is passed along
+ * from the notification for the form to show.
+ */
+export function handleApplicationChangesRequested(reason?: string | null) {
+  const text = reason?.trim();
+  router.replace({ pathname: '/(auth)/complete-profile-nurse', params: text ? { reason: text } : {} });
 }

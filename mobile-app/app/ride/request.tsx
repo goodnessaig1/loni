@@ -3,7 +3,7 @@ import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Link
 import MapView, { Polyline, type MapPressEvent } from 'react-native-maps';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import * as Location from 'expo-location';
 import { HelixaText } from '../../components/HelixaText';
 import { Image } from 'expo-image';

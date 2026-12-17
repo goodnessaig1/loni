@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
+import { mediaFromResponse } from '../lib/callMedia';
 import { useShallow } from 'zustand/react/shallow';
 import { Alert } from 'react-native';
-import { useCallStore, ParticipantInfo } from '../store/callStore';
+import { useCallStore } from '../store/callStore';
 import { apiClient } from '../api/client';
 import { answering } from '../lib/callEvents';
 import { ensureMicrophoneForCall, MicDecision } from '../lib/micPermission';
@@ -49,27 +50,9 @@ export const useCall = () => {
       callerName: s.callerName, callId: s.callId, roomName: s.roomName, remoteParticipant: s.remoteParticipant,
     })),
   );
-  const setOutgoingCall = useCallStore((s) => s.setOutgoingCall);
   const setConnecting = useCallStore((s) => s.setConnecting);
   const endCall = useCallStore((s) => s.endCall);
   const removeIncomingCall = useCallStore((s) => s.removeIncomingCall);
-
-  /** Drivers call the passenger of their active ride with `rideId`; the server picks the other party. */
-  const requestCall = useCallback(async (opts: { rideId?: number; remote?: ParticipantInfo | null } = {}) => {
-    if (useCallStore.getState().status !== 'IDLE') return null;
-    try {
-      if ((await prepareForCall('call')) === 'cancelled') return null;
-      if (useCallStore.getState().status !== 'IDLE') return null; // a call arrived meanwhile
-      const response = await apiClient.post('/calls/request', { ride_id: opts.rideId });
-      const call = response.data;
-      setOutgoingCall(call.id, call.room_name, { kind: call.kind ?? 'ride', rideId: call.ride_id ?? null }, opts.remote ?? null);
-      return call;
-    } catch (error) {
-      console.error('Failed to request call', error);
-      releaseIfNoCall();
-      throw error;
-    }
-  }, [setOutgoingCall]);
 
   const acceptCall = useCallback(async (incomingCallId: number) => {
     try {
@@ -79,8 +62,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${incomingCallId}/accept`).finally(() => answering.delete(incomingCallId));
       setConnecting({
         callId: incomingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       // Once accepted, we can remove it from incoming requests list if we want, 
@@ -90,10 +72,13 @@ export const useCall = () => {
     } catch (error: any) {
       console.error('Failed to accept call', error);
       releaseIfNoCall();
-      removeIncomingCall(incomingCallId);
+      // The server said no (taken, cancelled, not approved, already on a call): the request is gone
+      // for this nurse. No response at all (weak signal) says nothing about the request - leave it
+      // so it can be tried again while it still rings.
+      if (error?.response) removeIncomingCall(incomingCallId);
       Alert.alert(
         'Call Unavailable',
-        'This request may have been cancelled or accepted by another nurse.',
+        error?.message || 'This request may have been cancelled or accepted by another nurse.',
         [{ text: 'OK' }]
       );
       // Wait, if we throw, caller handles it. But we should also endCall if it was the ONLY active call.
@@ -108,8 +93,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${existingCallId}/join`);
       setConnecting({
         callId: existingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       return response.data;
@@ -149,7 +133,6 @@ export const useCall = () => {
     callId,
     roomName,
     remoteParticipant,
-    requestCall,
     acceptCall,
     joinCall,
     rejectCall,

@@ -7,7 +7,7 @@ import {
   TouchableWithoutFeedback 
 } from 'react-native';
 import { HelixaText } from './HelixaText';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 
 export interface SelectOption {
   label: string;

@@ -171,7 +171,9 @@ class ConnectionManager:
         message = json.dumps({"type": event_type, "data": payload}, default=str)
         dead: Set[WebSocket] = set()
         delivered = False
-        for ws in sockets:
+        # Iterate over a snapshot: while a send is awaited, the same user may connect or drop another
+        # socket, and mutating the live set mid-iteration raises "Set changed size during iteration".
+        for ws in list(sockets):
             try:
                 await ws.send_text(message)
                 delivered = True
@@ -181,7 +183,7 @@ class ConnectionManager:
 
         for ws in dead:
             sockets.discard(ws)
-        if not sockets:
+        if not sockets and self._connections.get(user_id) is sockets:
             self._connections.pop(user_id, None)
 
         return delivered

@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_URL } from './client';
 import { applyServerCallEvent } from '../lib/callEvents';
 import { applyServerRideEvent } from '../lib/rideEvents';
+import { FEATURES } from '../lib/features';
 import { applyServerCommunityEvent } from '../lib/communityEvents';
 
 /**
@@ -58,6 +59,12 @@ function wsBaseUrl(): string {
   return API_URL.replace(/^http/, 'ws');
 }
 
+/** After a reconnect or coming back to the foreground: refetch what missed partner events would have changed. */
+function resyncPartnerSide() {
+  if (require('../lib/partnerEvents').isPartnerSession()) require('../lib/partnerEvents').refreshPartnerViews();
+  else require('../lib/partnerSync').resyncPartners();
+}
+
 // Coming back to the foreground: reconnect now (not after the backoff) and resync any live call.
 let appStateSub: { remove: () => void } | null = null;
 function watchAppState() {
@@ -68,7 +75,7 @@ function watchAppState() {
     reconnectAttempts = 0;
     connectCallSocket();
     require('../lib/callSync').reconcileCall();
-    require('../lib/partnerSync').resyncPartners();
+    resyncPartnerSide();
   });
 }
 
@@ -112,9 +119,9 @@ export async function connectCallSocket(): Promise<void> {
     console.log('[CallSocket] connected');
     // Anything that happened to a live call while we were disconnected.
     require('../lib/callSync').reconcileCall();
-    require('../lib/partnerSync').resyncPartners();
+    resyncPartnerSide();
     // Ride events missed while disconnected (accepted, arrived, cancelled...): ask the server.
-    require('../hooks/useRides').pullActiveRide();
+    if (FEATURES.rides) require('../hooks/useRides').pullActiveRide();
     topics.forEach((topic) => sendFrame({ type: 'subscribe', topic }));
     if (pingInterval) clearInterval(pingInterval);
     pingInterval = setInterval(() => {
@@ -135,9 +142,16 @@ export async function connectCallSocket(): Promise<void> {
         return;
       }
       if (typeof msg.type === 'string' && msg.type.startsWith('ride_')) {
-        applyServerRideEvent(msg.type, msg.data);
+        if (FEATURES.rides) applyServerRideEvent(msg.type, msg.data);
         return;
       }
+      // A signed-in support partner: her sharing / stage / updates (lib/partnerEvents.ts).
+      const partnerEvents = require('../lib/partnerEvents');
+      if (partnerEvents.isPartnerSession() && partnerEvents.isPartnerSideEvent(msg.type)) {
+        partnerEvents.applyPartnerSideEvent(msg.type, msg.data);
+        return;
+      }
+      // A mother: her partners joining or leaving (lib/partnerSync.ts).
       if (typeof msg.type === 'string' && msg.type.startsWith('partner_')) {
         require('../lib/partnerSync').applyPartnerEvent(msg.type, msg.data);
         return;

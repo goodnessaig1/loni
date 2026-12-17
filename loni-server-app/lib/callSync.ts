@@ -72,8 +72,6 @@ export async function ringIfStillRinging(data: any): Promise<boolean> {
     call_id: String(callId),
     room_name: data.room_name,
     caller: caller || { id: '', name: data.caller_name },
-    kind: data.kind,
-    ride_id: data.ride_id,
   });
   return true;
 }

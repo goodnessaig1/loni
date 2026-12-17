@@ -19,9 +19,10 @@ export const emergencyContactsApi = {
     const response = await apiClient.get('/users/emergency-contacts');
     return response.data;
   },
-  invitePartner: async (data: { fullname: string; email: string; message: string }) => {
+  invitePartner: async (data: { email: string; message: string; fullname?: string }) => {
     const response = await apiClient.post('/users/invite-partner', data);
-    return response.data;
+    // "Partner invited successfully", or "Invite sent again" when her invite to this email is still pending.
+    return response.data as { success: boolean; message: string };
   },
   addContacts: async (contacts: any[]) => {
     const response = await apiClient.post('/users/emergency-contacts', { contacts });

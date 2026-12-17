@@ -12,6 +12,7 @@ DEFAULTS: Dict[str, bool] = {
     "sms_alerts": False,            # partner: SMS for emergencies (no SMS provider yet)
     "incoming_calls": True,         # nurse: ring for new support requests
     "messages": True,               # nurse: message notifications
+    "app_updates": True,            # all roles: new-feature announcements
     "availability_reminders": True, # nurse / driver: remind to go online
     "call_sounds": True,            # nurse / driver: ringtone and ringback
     "trip_updates": True,           # driver: trip and request notifications

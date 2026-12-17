@@ -5,7 +5,7 @@ import { PressableScale, Reveal, RevealList } from '../../components/motion';
 
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { HelixaText } from '../../components/HelixaText';
@@ -40,7 +40,7 @@ export default function EmergencyContactsScreen() {
     setIsResending(true);
     try {
       const res = await emergencyContactsApi.resendInvite(manageId);
-      Toast.show({ type: 'success', text1: 'Invite sent again', text2: res.message });
+      Toast.show({ type: 'success', text1: 'Invite sent', text2: res.message || 'We emailed the invitation again.' });
       setManageId(null);
     } catch (e: any) {
       Toast.show({ type: 'error', text1: 'Could not resend', text2: e?.response?.data?.message || 'Please try again.' });
@@ -185,7 +185,7 @@ export default function EmergencyContactsScreen() {
             </View>
             <CalText className="text-[20px] mb-2">No Support Partners</CalText>
             <HelixaText className="text-center text-gray-500 text-[15px] px-8 leading-6">
-              You haven't added anyone yet. Add a partner so they can receive updates and help in an emergency.
+              You haven&apos;t added anyone yet. Add a partner so they can receive updates and help in an emergency.
             </HelixaText>
           </View>
           </Reveal>
@@ -209,7 +209,7 @@ export default function EmergencyContactsScreen() {
                 {!isPending && (
                   <View className="absolute top-0 left-0 right-0 bottom-0">
                     <Image 
-                      source={require('../../assets/images/connected.png')} 
+                      source={require('../../assets/images/connected.webp')} 
                       style={{ width: '100%', height: '100%', position: 'absolute' }} 
                       contentFit="cover" 
                     />
@@ -315,7 +315,7 @@ export default function EmergencyContactsScreen() {
         description={removingPending
           ? `${removing?.name ?? 'They'} won't be able to join your support circle with this invite. You can invite them again any time.`
           : 'They will no longer be able to see your updates or receive emergency alerts.'}
-        icon={<Image source={require('../../assets/images/iconn.png')} style={{ width: 120, height: 120 }} contentFit="contain" />}
+        icon={<Image source={require('../../assets/images/iconn.webp')} style={{ width: 120, height: 120 }} contentFit="contain" />}
         primaryButtonText={removingPending ? 'Revoke Invite' : 'Remove Contact'}
         onPrimaryPress={handleRemoveContact}
         isPrimaryLoading={isDeleting}

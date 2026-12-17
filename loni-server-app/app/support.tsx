@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, TextInput, Pressable, StyleSheet, ScrollView, Linking, KeyboardAvoidingView, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Toast from 'react-native-toast-message';
 import { HelixaText } from '../components/HelixaText';
 import { Button } from '../components/Button';
@@ -11,6 +11,8 @@ import { SelectModal } from '../components/SelectModal';
 import { useAuth } from '../hooks/useAuth';
 import { useContactSupport, useSupportInfo } from '../hooks/useAccount';
 import { Reveal } from '../components/motion';
+
+const MESSAGE_MAX = 500;
 
 /** Figma "Support": a message form, plus how to reach the team directly. Shared by every role. */
 export default function SupportScreen() {
@@ -47,7 +49,7 @@ export default function SupportScreen() {
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Full name" placeholderTextColor="#9CA3AF" />
 
             <HelixaText weight="bold" style={styles.label}>Email Address</HelixaText>
-            <TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor="#9CA3AF" />
+            <TextInput style={styles.input} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} autoComplete="email" placeholder="you@example.com" placeholderTextColor="#9CA3AF" />
           </Reveal>
 
           <Reveal index={2}>
@@ -59,13 +61,16 @@ export default function SupportScreen() {
           </Reveal>
 
           <Reveal index={3}>
-            <HelixaText weight="bold" style={styles.label}>Message</HelixaText>
+            <HelixaText weight="bold" style={styles.label}>
+              Message{' '}
+              <HelixaText style={styles.counter}>({MESSAGE_MAX - message.length} characters remaining)</HelixaText>
+            </HelixaText>
             <TextInput
               style={[styles.input, styles.textarea]}
               value={message}
               onChangeText={setMessage}
               multiline
-              maxLength={4000}
+              maxLength={MESSAGE_MAX}
               placeholder="How can we help?"
               placeholderTextColor="#9CA3AF"
             />
@@ -117,6 +122,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   scroll: { paddingHorizontal: 21, paddingTop: 12, paddingBottom: 48 },
   label: { fontSize: 14, color: '#111827', marginBottom: 8, marginTop: 6 },
+  counter: { fontSize: 13, color: '#6B7280' },
   input: {
     borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 14, height: 52,
     backgroundColor: '#F9FAFB', fontSize: 15, color: '#111827', marginBottom: 12,

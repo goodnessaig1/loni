@@ -1,9 +1,11 @@
-import { Tabs, useRouter } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { HelixaText } from '../../components/HelixaText';
 import { useTheme } from '../../context/ThemeContext';
-import { useSubscription } from '../../hooks/useSubscription';
+import { CommunityBubbleIcon } from '../../components/community/CommunityIcons';
+import { useAuth } from '../../hooks/useAuth';
+import { accountRole, getPostAuthRoute } from '../../lib/postAuthRoute';
 
 const HomeIcon = ({ color }: { color: string }) => (
   <Svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -20,12 +22,6 @@ const ChatIcon = ({ color }: { color: string }) => (
   </Svg>
 );
 
-const UpgradeIcon = ({ color }: { color: string }) => (
-  <Svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <Path d="M17.999 3C18.1168 2.99991 18.2329 3.02757 18.3381 3.08074C18.4432 3.1339 18.5343 3.21107 18.604 3.306L18.659 3.393L21.922 9.421L21.96 9.514L21.972 9.554L21.992 9.656L21.998 9.75C21.9975 9.81754 21.9884 9.88474 21.971 9.95L21.924 10.075L21.886 10.144C21.8632 10.1796 21.8381 10.2136 21.811 10.246L21.871 10.168L21.846 10.203L12.596 20.708C12.5201 20.811 12.4173 20.8913 12.299 20.94L12.201 20.973L12.123 20.99L12 21L11.9 20.994L11.782 20.968C11.7208 20.9507 11.6623 20.9251 11.608 20.892L11.599 20.885C11.5517 20.8556 11.508 20.8207 11.469 20.781L2.179 10.235L2.153 10.203L2.113 10.144C2.05648 10.0524 2.02033 9.94978 2.007 9.843L2 9.75L2.003 9.684L2.016 9.595L2.04 9.509L2.062 9.45L2.09 9.393L5.34 3.393C5.39603 3.28946 5.47565 3.20056 5.57242 3.1335C5.66918 3.06644 5.78038 3.02311 5.897 3.007L5.999 3H17.999ZM14.997 10.5H8.998L11.998 18.187L14.997 10.5ZM7.389 10.5H4.409L9.76 16.574L7.389 10.5ZM19.587 10.5H16.608L14.24 16.57L19.587 10.5ZM8.971 4.5H6.445L4.007 9H7.531L8.971 4.5ZM13.451 4.5H10.546L9.105 9H14.89L13.451 4.5ZM17.551 4.5H15.026L16.466 9H19.988L17.551 4.5Z" fill={color} />
-  </Svg>
-);
-
 const ProfileIcon = ({ color }: { color: string }) => (
   <Svg width="24" height="24" viewBox="0 0 24 24" fill="none">
     <Path fillRule="evenodd" clipRule="evenodd" d="M16 9C16 10.0609 15.5786 11.0783 14.8284 11.8284C14.0783 12.5786 13.0609 13 12 13C10.9391 13 9.92172 12.5786 9.17157 11.8284C8.42143 11.0783 8 10.0609 8 9C8 7.93913 8.42143 6.92172 9.17157 6.17157C9.92172 5.42143 10.9391 5 12 5C13.0609 5 14.0783 5.42143 14.8284 6.17157C15.5786 6.92172 16 7.93913 16 9ZM14 9C14 9.53043 13.7893 10.0391 13.4142 10.4142C13.0391 10.7893 12.5304 11 12 11C11.4696 11 10.9609 10.7893 10.5858 10.4142C10.2107 10.0391 10 9.53043 10 9C10 8.46957 10.2107 7.96086 10.5858 7.58579C10.9609 7.21071 11.4696 7 12 7C12.5304 7 13.0391 7.21071 13.4142 7.58579C13.7893 7.96086 14 8.46957 14 9Z" fill={color} />
@@ -35,8 +31,9 @@ const ProfileIcon = ({ color }: { color: string }) => (
 
 export default function TabsLayout() {
   const { colors } = useTheme();
-  const router = useRouter();
-  const { hasAccess } = useSubscription();
+  const { user, isLoading } = useAuth();
+  // Mother-only area: a partner, nurse or signed-out user reaching it by a link goes to their own home.
+  if (!isLoading && accountRole(user) !== 'mother') return <Redirect href={getPostAuthRoute(user)} />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Tabs
@@ -91,21 +88,12 @@ export default function TabsLayout() {
           }}
         />
         <Tabs.Screen
-          name="upgrade"
-          // Members manage their plan in this tab; everyone else gets the full-screen offer instead.
-          listeners={{
-            tabPress: (e) => {
-              if (!hasAccess) {
-                e.preventDefault();
-                router.push('/subscribe');
-              }
-            },
-          }}
+          name="community"
           options={{
-            title: 'Upgrade',
-            tabBarIcon: ({ color }) => <UpgradeIcon color={color} />,
+            title: 'Community',
+            tabBarIcon: ({ color }) => <CommunityBubbleIcon size={24} color={color} />,
             tabBarLabel: ({ focused, color }) => (
-              <HelixaText style={{ color, fontSize: 12, marginTop: 4 }} weight={focused ? 'bold' : 'regular'}>Upgrade</HelixaText>
+              <HelixaText style={{ color, fontSize: 12, marginTop: 4 }} weight={focused ? 'bold' : 'regular'}>Community</HelixaText>
             ),
           }}
         />
@@ -119,8 +107,9 @@ export default function TabsLayout() {
             ),
           }}
         />
-        {/* Reached from the home screen's "My Community" button; it keeps the tab bar but has no tab of its own. */}
-        <Tabs.Screen name="community" options={{ href: null }} />
+        {/* Figma's bar is Home | Chat | Community | Profile. Members' plan view now lives at /profile/subscription;
+            this route stays (hidden) so old links still resolve. */}
+        <Tabs.Screen name="upgrade" options={{ href: null }} />
       </Tabs>
     </View>
   );

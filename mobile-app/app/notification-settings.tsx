@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Pressable, Switch, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../components/HelixaText';
 import Svg, { Path, G, Defs, Rect, ClipPath } from 'react-native-svg';
 import { useTheme } from '../context/ThemeContext';

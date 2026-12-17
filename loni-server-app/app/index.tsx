@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
-import { getPostAuthRoute } from '../lib/driverOnboarding';
+import { getPostAuthRoute } from '../lib/postAuthRoute';
 import WebView from 'react-native-webview';
 
 export default function Index() {

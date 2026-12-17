@@ -136,7 +136,7 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({ onCo
       <Animated.View style={[styles.bottomCover, coverStyle, { overflow: 'hidden' }]}>
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: SCREEN_HEIGHT, alignItems: 'center', justifyContent: 'center' }}>
           <AnimatedExpoImage
-            source={require('../assets/logo.svg')}
+            source={require('../assets/logo.webp')}
             style={[{ width: 100, height: 100 }, staticLogoAnimatedStyle]}
             contentFit="contain"
           />
@@ -149,7 +149,7 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({ onCo
         {/* Center Circle */}
         <Animated.View style={[styles.centerCircle, logoStyle]}>
           <Image
-            source={require('../assets/logo.svg')}
+            source={require('../assets/logo.webp')}
             style={{ width: 80, height: 80 }}
             contentFit="contain"
           />

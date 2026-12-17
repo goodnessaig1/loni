@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter } from 'expo-router';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -43,7 +44,7 @@ export default function ProfileScreen() {
       {/* Original decorative background */}
       <View style={styles.bgContainer}>
         <Image
-          source={require('../../assets/images/profile-bgn.png')}
+          source={require('../../assets/images/profile-bgn.webp')}
           style={styles.bgImage}
           contentFit="cover"
         />
@@ -72,7 +73,7 @@ export default function ProfileScreen() {
                   <HelixaText style={styles.profileRole}>Nurse</HelixaText>
                   <HelixaText style={styles.dot}> • </HelixaText>
                   <HelixaText style={styles.licenseNumber}>
-                    {licenseNumber !== '—' ? `RN-${licenseNumber}` : '—'}
+                    {licenseNumber === '—' ? '—' : /^rn[-\s]/i.test(String(licenseNumber)) ? licenseNumber : `RN-${licenseNumber}`}
                   </HelixaText>
                 </View>
               </View>

@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import LottieView from 'lottie-react-native';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -26,9 +26,9 @@ export default function SuccessScreen() {
               style={styles.lottieIcon}
             />
           </View>
-          <CalText style={styles.heading}>You're all set!</CalText>
+          <CalText style={styles.heading}>You&apos;re all set!</CalText>
           <HelixaText style={styles.subtext}>
-            You now have free access to LONI's maternal support services
+            You now have free access to LONI&apos;s maternal support services
           </HelixaText>
         </View>
 

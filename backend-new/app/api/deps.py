@@ -38,6 +38,17 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     user = result.scalar_one_or_none()
     if user is None:
         raise credentials_exception
+    if is_suspended_member(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Your account has been suspended. Please contact LONI support.")
     return user
+
+
+def is_suspended_member(user: User) -> bool:
+    """A suspended mother or partner is locked out. Nurses and drivers keep read access: the nurse app shows a
+    rejected/suspended application from /users/me, and call answering already refuses non-active nurses."""
+    from app.modules.users.models import AccountStatusEnum, UserTypeEnum
+    return (user.account_status == AccountStatusEnum.suspended
+            and user.user_type not in (UserTypeEnum.nurse, UserTypeEnum.driver))
 
 # Admin endpoints are guarded by staff accounts and permissions: see app/modules/staff/deps.py.

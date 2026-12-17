@@ -19,7 +19,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.leader import leader
 from app.core.ws_manager import manager as ws_manager
 from app.modules.calls.models import Call, CallStatusEnum, LiveKitWebhookEvent
-from app.modules.calls.services import call_service
+from app.modules.calls.services import call_service, media
 from app.modules.calls.services.call_service import CallService
 from app.modules.calls.services.livekit_service import LiveKitService
 from app.modules.rides.models import Ride, RideStatusEnum
@@ -82,13 +82,17 @@ async def sweep_once(session_factory=AsyncSessionLocal) -> dict:
             for uid in (call.caller_id, call.receiver_id):
                 if uid:
                     await call_service._emit(uid, event, "Call ended", "The call was disconnected.", data)
-            await LiveKitService.delete_room(call.room_name)
+            await media.close_room(call.room_name)
             done[key] += 1
 
         # 2b. Connected calls nobody has touched for a while. A lost `room_finished` /
         #     `participant_left` webhook (deploy, outage) would otherwise leave both people "on a
         #     call" for ever: she gets "already on a call", the nurse is never rung again. Ask LiveKit
         #     who is actually in the room (outside the row lock), then act on what it says.
+        #     Agora calls have no server-side room to ask: their phones report every 15s, and each
+        #     report touches updated_at (CallService.media_presence) - one that reaches here has not
+        #     been heard from for CALL_STALE_CHECK_SECONDS, so it is over.
+        agora = media.provider() == media.AGORA
         rows = (await db.execute(select(Call.id, Call.room_name, Call.started_at).where(
             Call.status == CallStatusEnum.CONNECTED,
             Call.updated_at < _cut(db, settings.CALL_STALE_CHECK_SECONDS),
@@ -98,7 +102,7 @@ async def sweep_once(session_factory=AsyncSessionLocal) -> dict:
             if started_at is not None and started_at.tzinfo is None:
                 started_at = started_at.replace(tzinfo=timezone.utc)
             too_long = started_at is not None and (now - started_at).total_seconds() > settings.CALL_MAX_SECONDS
-            occupancy = None if too_long else await LiveKitService.room_occupancy(room_name)
+            occupancy = None if too_long else 0 if agora else await LiveKitService.room_occupancy(room_name)
             call = await _locked_call(db, cid)
             if not call or call.status != CallStatusEnum.CONNECTED:
                 await db.commit()
@@ -110,7 +114,7 @@ async def sweep_once(session_factory=AsyncSessionLocal) -> dict:
                 for uid in (call.caller_id, call.receiver_id):
                     if uid:
                         await call_service._emit(uid, "call_ended", "Call ended", "The call was disconnected.", data)
-                await LiveKitService.delete_room(call.room_name)
+                await media.close_room(call.room_name)
                 done["calls_stale_ended"] += 1
             elif occupancy == 1:
                 # One of them is gone: the normal reconnect grace applies (step 2 ends it, a

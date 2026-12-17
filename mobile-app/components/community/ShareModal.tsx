@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Modal, Pressable, ScrollView, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import Toast from 'react-native-toast-message';

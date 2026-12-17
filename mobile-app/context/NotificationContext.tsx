@@ -4,17 +4,52 @@ import { openFromPush, PushData } from '../lib/checkinLinks';
 import { queryClient } from '../lib/queryClient';
 import { registerForPushNotificationsAsync } from '../utils/notifications';
 import { registerPushToken } from '../lib/pushRegistration';
-import { Platform } from 'react-native';
-import * as Device from 'expo-device';
 import { AuthContext } from './AuthContext';
-import { apiClient } from '../api/client';
 import { connectCallSocket, disconnectCallSocket } from '../api/socket';
 import { applyServerCallEvent } from '../lib/callEvents';
 import { applyServerRideEvent } from '../lib/rideEvents';
+import { FEATURES } from '../lib/features';
 import { applyPartnerEvent, isPartnerEvent } from '../lib/partnerSync';
+import {
+  applyPartnerSideEvent,
+  isPartnerSession,
+  isPartnerSideEvent,
+  openPartnerPush,
+  setPartnerSession,
+} from '../lib/partnerEvents';
 import { router } from 'expo-router';
 import { setupCallKeep } from '../lib/callKeepService';
 import { requestMicrophonePermission } from '../lib/permissions';
+import { accountRole } from '../lib/postAuthRoute';
+import { signUpPrompts } from '../lib/onboarding';
+
+/**
+ * Where a tapped push leads, for whoever is signed in. Every type the backend pushes is either routed here or
+ * deliberately left on the screen the app opens to (calls ring through CallKeep / the in-app call modals).
+ */
+function openPushTarget(data: PushData, role: ReturnType<typeof accountRole>) {
+  const type: string | undefined = data?.type;
+  if (!type || !role || role === 'other') return;
+  if (role === 'partner') {
+    if (!isPartnerSideEvent(type)) return;
+    // She removed this partner: the account is gone, so sign out (same as the live event).
+    if (type === 'partner_removed') applyPartnerSideEvent(type, data);
+    else openPartnerPush(type);
+    return;
+  }
+  // A mother.
+  if (type === 'checkin') {
+    openFromPush(data);
+    return;
+  }
+  // A partner joined or left: open her support-partner list.
+  if (type.startsWith('partner_')) {
+    router.push('/profile/emergency-contacts' as any);
+    return;
+  }
+  // Someone commented on her post (same place the Notification Centre row opens).
+  if (type.startsWith('community')) router.push('/(tabs)/community' as any);
+}
 
 interface NotificationContextType {
   pushToken: string | null;
@@ -25,17 +60,53 @@ const NotificationContext = createContext<NotificationContextType | null>(null);
 export const NotificationProvider = ({ children }: { children: React.ReactNode }) => {
   const [pushToken, setPushToken] = useState<string | null>(null);
 
-  const { user } = useContext(AuthContext);
+  const { user, isLoading, logoutUser } = useContext(AuthContext);
   const userRef = useRef(user);
+  const loadingRef = useRef(isLoading);
+  loadingRef.current = isLoading;
+  // Mothers and support partners use this app; nurse/driver/admin accounts only see "use LONI Care", so
+  // they get no push registration, socket or call handling here (their calls ring in the LONI Care app).
+  const role = accountRole(user);
+  const servedHere = role === 'mother' || role === 'partner';
+  // A signed-in support partner gets the partner-side event handling (lib/partnerEvents.ts).
+  const isPartner = role === 'partner';
+  const logoutRef = useRef(logoutUser);
+  logoutRef.current = logoutUser;
+  useEffect(() => {
+    // Only used when she removed this partner, i.e. the account no longer exists on the server.
+    setPartnerSession(isPartner ? () => logoutRef.current({ accountDeleted: true }) : null);
+    return () => setPartnerSession(null);
+  }, [isPartner]);
+
+  // While a new mother is between creating her account and the permissions step, the OS prompts wait
+  // (lib/onboarding.ts signUpPrompts); `promptsReady` flips when that step is done.
+  const [promptsReady, setPromptsReady] = useState(() => !signUpPrompts.isDeferred());
+  const signedUpThisRun = useRef(false);
+  useEffect(() => {
+    if (!user) return;
+    if (signUpPrompts.isDeferred()) {
+      signedUpThisRun.current = true;
+      setPromptsReady(false);
+      return signUpPrompts.onRelease(() => setPromptsReady(true));
+    }
+    setPromptsReady(true);
+  }, [user]);
+
+  // A tapped notification that arrived before anyone was signed in (cold start): opened once the user loads.
   const pendingOpen = useRef<PushData>(undefined);
   useEffect(() => {
     userRef.current = user;
-    if (user && pendingOpen.current) {
+    if (!pendingOpen.current) return;
+    if (user) {
       const data = pendingOpen.current;
       pendingOpen.current = undefined;
-      openFromPush(data);
+      // After the root index has redirected to her home, so this screen opens on top of it.
+      const t = setTimeout(() => openPushTarget(data, accountRole(user)), 400);
+      return () => clearTimeout(t);
     }
-  }, [user]);
+    // Nobody is signed in: the tap can't open anything (and must not fire for whoever signs in later).
+    if (!isLoading) pendingOpen.current = undefined;
+  }, [user, isLoading]);
 
   useEffect(() => {
     // Native outgoing-call UI (Issue 5) - see lib/callKeepService.ts.
@@ -67,20 +138,21 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     // Tapping a notification (app in background, or launching the app from it) opens what it points at.
     const handleOpen = (remoteMessage: any) => {
       const data: PushData = remoteMessage?.data;
-      // A partner joined or left: open her support-partner list.
-      if (isPartnerEvent((data as any)?.type)) {
-        if (userRef.current) router.push('/profile/emergency-contacts' as any);
+      if (!data?.type) return;
+      // Cold start: the user is still loading, so wait until she is signed in.
+      if (!userRef.current) {
+        if (loadingRef.current) pendingOpen.current = data;
         return;
       }
-      if (data?.type !== 'checkin') return;
-      if (userRef.current) openFromPush(data);
-      else pendingOpen.current = data;   // cold start: wait until she is signed in
+      openPushTarget(data, accountRole(userRef.current));
     };
     const unsubscribeOpened = messaging.onNotificationOpenedApp(handleOpen);
     messaging.getInitialNotification().then(handleOpen).catch(() => {});
 
     const unsubscribeFirebase = messaging.onMessage(async (remoteMessage: any) => {
       const data = remoteMessage.data;
+      // A nurse/driver/admin account signed in here: its calls and alerts belong to the LONI Care app.
+      if (accountRole(userRef.current) === 'other') return;
       if (data?.type === 'checkin') {
         // App is open: a quiet in-app banner instead of a system alert. Tap it to open the conversation.
         queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -94,7 +166,11 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
         return;
       }
       if (typeof data?.type === 'string' && data.type.startsWith('ride_')) {
-        applyServerRideEvent(data.type, data);
+        if (FEATURES.rides) applyServerRideEvent(data.type, data);
+        return;
+      }
+      if (isPartnerSession() && isPartnerSideEvent(data?.type)) {
+        applyPartnerSideEvent(data.type, data);
         return;
       }
       if (isPartnerEvent(data?.type)) {
@@ -118,9 +194,10 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     };
   }, []);
 
+  const pushUserId = servedHere && promptsReady ? user?.id ?? null : null;
   useEffect(() => {
     async function initPush() {
-      if (!user) return;
+      if (!pushUserId) return;
 
       const token = await registerForPushNotificationsAsync();
       if (token) {
@@ -138,7 +215,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     initPush();
 
     // Firebase rotates tokens from time to time; without this, pushes stop until the app is reopened.
-    if (!user) return;
+    if (!pushUserId) return;
     const Notifications = require('expo-notifications');
     const sub = Notifications.addPushTokenListener(({ data }: { data: string }) => {
       if (typeof data !== 'string' || !data) return;
@@ -146,9 +223,12 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       registerPushToken(data).catch((e) => console.error('[Push] Re-register after token change failed', e));
     });
     return () => sub.remove();
-  }, [user]);
+  }, [pushUserId]);
 
+  const micUserId = role === 'mother' && promptsReady && !signedUpThisRun.current ? user?.id ?? null : null;
   useEffect(() => {
+    // Only mothers call nurses, so partners are never asked. A mother who just signed up is not asked here
+    // either: one prompt nobody explained, in the middle of onboarding, is worse than asking at her first call.
     // Proactive microphone permission: app/(auth)/permissions.tsx already
     // requests this during signup, but that onboarding screen is only ever
     // shown to brand-new, unauthenticated users - existing accounts that
@@ -158,19 +238,20 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     // is a safe no-op if already granted/blocked, so calling it here, once
     // per app launch as soon as a user is authenticated, closes that gap
     // without ever showing a duplicate or unwanted dialog.
-    if (user) {
+    if (micUserId) {
       requestMicrophonePermission().catch((e) =>
         console.error('[Permissions] Microphone bootstrap failed', e)
       );
     }
-  }, [user]);
+  }, [micUserId]);
 
+  const socketUserId = servedHere ? user?.id ?? null : null;
   useEffect(() => {
     // Issue 1/2/8: open the real-time signaling socket as soon as we have
     // an authenticated user, and tear it down on logout. This is what
     // makes "Accept" -> caller UI update nearly instantaneous instead of
     // depending entirely on push delivery latency.
-    if (user) {
+    if (socketUserId) {
       connectCallSocket();
     } else {
       disconnectCallSocket();
@@ -178,7 +259,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     return () => {
       disconnectCallSocket();
     };
-  }, [user]);
+  }, [socketUserId]);
 
   return (
     <NotificationContext.Provider value={{ pushToken }}>

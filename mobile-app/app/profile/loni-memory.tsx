@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import { HelixaText } from '../../components/HelixaText';
@@ -166,7 +166,7 @@ export default function LoniMemoryScreen() {
           >
             <Feather name="arrow-left" size={24} color={colors.text} />
           </TouchableOpacity>
-          <HelixaText className="text-[18px]" weight="bold">Loni's Understanding</HelixaText>
+          <HelixaText className="text-[18px]" weight="bold">Loni&apos;s Understanding</HelixaText>
         </View>
       </Reveal>
 

@@ -1,5 +1,5 @@
 /**
- * Shared motion kit (same file in mobile-app/components/motion.tsx).
+ * Shared motion kit (same file in mobile-app/components/motion.tsx - keep the two in sync).
  *
  *  <Reveal index={n}>        content fades, rises and settles in, staggered by its position on the screen
  *  <RevealList index={i}>    same for list rows (stagger capped, so long lists don't wait)
@@ -106,7 +106,8 @@ export function PressableScale({ style, scaleTo = 0.96, activeOpacity = 0.9, onP
   const baseOpacity = (StyleSheet.flatten(style)?.opacity as number | undefined) ?? 1;
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: withSpring(pressed.value ? scaleTo : 1, { damping: 15, stiffness: 300, mass: 0.6 }) }],
-    opacity: baseOpacity * withTiming(pressed.value ? activeOpacity : 1, { duration: 110 }),
+    // Multiply inside withTiming: an animation object times a number is NaN, which hides the element.
+    opacity: withTiming(baseOpacity * (pressed.value ? activeOpacity : 1), { duration: 110 }),
   }), [baseOpacity, scaleTo, activeOpacity]);
   return (
     <AnimatedPressable

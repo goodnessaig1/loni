@@ -1,5 +1,6 @@
 import uuid
 import asyncio
+import time
 import logging
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +11,7 @@ from fastapi import HTTPException
 
 from app.modules.calls.models import Call, CallParticipant, CallEvent, CallStatusEnum, ParticipantRoleEnum
 from app.modules.calls.schemas import CallRequest, ParticipantInfo
-from app.modules.calls.services.livekit_service import LiveKitService
+from app.modules.calls.services import media
 from app.modules.notifications.service import NotificationService
 from app.modules.users.models import User, UserTypeEnum, AccountStatusEnum
 from app.modules.rides.models import Ride, ACTIVE_STATUSES as RIDE_ACTIVE_STATUSES
@@ -28,6 +29,17 @@ RING_TIMEOUT_SECONDS = 45
 
 # A participant who drops out of a connected call has this long to come back before the call is ended.
 RECONNECT_GRACE_SECONDS = 30
+
+# Agora calls: the phones send a heartbeat (POST /calls/{id}/media, "alive") every 15s while they
+# are in the channel. A live call nobody has sent one for in this long is over (both apps died or
+# lost the network), so it is ended instead of keeping both people "on a call" for ever.
+MEDIA_HEARTBEAT_TIMEOUT_SECONDS = 60
+MEDIA_LIVENESS_CHECK_SECONDS = 15
+
+# call id -> {user id -> time.monotonic() of their last heartbeat}. In memory, like the WebSocket
+# manager: the backend runs as one process.
+_heartbeats: dict[int, dict[str, float]] = {}
+_liveness_watched: set[int] = set()
 
 # Someone is "on a call" while a call they are part of is in one of these states.
 LIVE_STATUSES = (
@@ -87,7 +99,8 @@ def _participant_info(user: User) -> ParticipantInfo:
         id=data["id"],
         name=data["name"],
         user_type=data.get("user_type"),
-        profile_picture=data.get("profile_picture"),
+        profile_picture=data.get("profile_picture") or ((nurse_profile.get("verification_documents") or {}).get("photo")
+                                                         if isinstance(nurse_profile.get("verification_documents"), dict) else None),
         trimester=data.get("trimester"),
         pregnancy_week=data.get("pregnancyWeek") or data.get("pregnancy_week"),
         hospital_affiliation=nurse_profile.get("hospital_affiliation"),
@@ -226,10 +239,17 @@ class CallService:
                 User.id.not_in(busy),
             )
             .order_by(last_answer.c.last.is_not(None), last_answer.c.last.asc())
-            .limit(settings.CALL_RING_MAX_NURSES + 1)
+            .limit(500)
         )
-        ids = (await db.execute(stmt)).scalars().all()
-        return [i for i in ids if i != exclude][: settings.CALL_RING_MAX_NURSES]
+        ids = [i for i in (await db.execute(stmt)).scalars().all() if i != exclude]
+        # A nurse who turned off "incoming calls" in her settings is not rung (and takes no ring slot).
+        from app.modules.account.models import UserSettings
+        from app.modules.account.service import effective
+        if ids:
+            rows = (await db.execute(select(UserSettings).where(UserSettings.user_id.in_(ids)))).scalars().all()
+            off = {r.user_id for r in rows if not effective(r.prefs)["incoming_calls"]}
+            ids = [i for i in ids if i not in off]
+        return ids[: settings.CALL_RING_MAX_NURSES]
 
     @staticmethod
     async def rung_ids(db: AsyncSession, call: Call) -> list[str]:
@@ -264,6 +284,9 @@ class CallService:
         """Who may be rung. A ride call goes only to the other party of an active ride the caller is on;
         any other call goes to a nurse (a named one, or every online nurse)."""
         if request.ride_id is not None:
+            from app.core.config import settings
+            if not settings.RIDES_ENABLED:  # ride dispatch is off: no ride calls either
+                raise HTTPException(status_code=404, detail="Ride not found")
             ride = await db.get(Ride, request.ride_id)
             if not ride or caller_id not in (ride.rider_id, ride.driver_id):
                 raise HTTPException(status_code=404, detail="Ride not found")
@@ -314,14 +337,17 @@ class CallService:
             for uid in (call.caller_id, call.receiver_id):
                 if uid:
                     await _emit(uid, "call_ended", "Call ended", "The call was disconnected.", data)
-        await LiveKitService.delete_room(call.room_name)
+        await media.close_room(call.room_name)
 
     @staticmethod
     async def _finish(db: AsyncSession, call: Call, status: CallStatusEnum, by: str | None) -> None:
         """Close an answered call: timestamps, talk time, participants. Caller commits."""
         call.status = status
         call.ended_at = datetime.now(timezone.utc)
-        basis = call.started_at or call.answered_at
+        # Talk time runs from when both people were in the room (started_at, set by the LiveKit webhook,
+        # the only path to CONNECTED). Counting from answered_at gave a call that never connected the
+        # whole wait as talk time (a 2-minute "call" in the nurse's stats after a failed connect).
+        basis = call.started_at
         if basis:
             if basis.tzinfo is None:
                 basis = basis.replace(tzinfo=timezone.utc)
@@ -422,13 +448,12 @@ class CallService:
         logger.info("Call %s ACCEPTED by nurse=%s at %s", call.id, nurse_id, call.answered_at.isoformat())
 
         nurse_info = _participant_info(nurse)
-        livekit_url = LiveKitService.get_public_url()
         accepted_data = {
             "call_id": str(call.id),
             "room_name": call.room_name,
             "status": CallStatusEnum.ACCEPTED.value,
             "receiver": nurse_info.model_dump(),
-            "livekit_url": livekit_url,
+            **media.public_info(),
             "answered_at": call.answered_at.isoformat(),
             "kind": call.kind,
             "ride_id": call.ride_id,
@@ -450,7 +475,7 @@ class CallService:
         # ...and so do the answerer's OTHER phones (signed in on two devices): same event, flagged so
         # the phone that answered ignores it (loni-server-app `answering` set). Nurse/driver app only:
         # the mother app's call_accepted handler is for calls she placed.
-        if nurse.user_type in (UserTypeEnum.nurse, UserTypeEnum.driver):
+        if nurse.user_type == UserTypeEnum.nurse:
             spawn(_emit(nurse_id, "call_accepted", "Call answered", "You answered this call on another device.",
                         {**taken, "answered_here": True}))
 
@@ -460,9 +485,9 @@ class CallService:
         # have hung up, or both sides may already be CONNECTED via the webhook. Every write
         # below re-reads the row and only moves it on from the state we left it in.
         try:
-            await LiveKitService.create_room(call.room_name)
+            await media.prepare_room(call.room_name)
         except Exception as e:
-            logger.error("Failed to create LiveKit room for call %s: %s", call.id, e)
+            logger.error("Failed to prepare the %s room for call %s: %s", media.provider(), call.id, e)
             call = await _locked(db, call_id)
             if call.status in (CallStatusEnum.ACCEPTED, CallStatusEnum.CONNECTING):
                 call.status = CallStatusEnum.FAILED
@@ -494,7 +519,7 @@ class CallService:
         if call.status in TERMINAL_STATUSES:
             # She hung up while the room was being made: no token for a call that is over, and the
             # room that was just made is not needed.
-            spawn(LiveKitService.delete_room(call.room_name))
+            spawn(media.close_room(call.room_name))
             raise HTTPException(status_code=409, detail="The call has already ended.")
 
         caller_info = _participant_info(caller) if caller else None
@@ -625,9 +650,109 @@ class CallService:
                 "duration_seconds": call.duration_seconds,
             }
             spawn(_emit(other_participant_id, "call_ended", "Call Ended", "The call has ended.", data))
-        spawn(LiveKitService.delete_room(call.room_name))
+        spawn(media.close_room(call.room_name))
 
         return call
+
+    @staticmethod
+    async def media_presence(db: AsyncSession, call_id: int, user_id: str, event: str) -> dict:
+        """Agora calls: what a phone sees in the channel drives the call state, as LiveKit's webhooks
+        do for LiveKit calls (webhook_router.py) - CONNECTED when both are in (t=0 of talk time),
+        RECONNECTING when one drops out (ended if they are not back in RECONNECT_GRACE_SECONDS).
+
+        A participant can only ever move their own call, and only between the states a real
+        connection would: the worst a lying app can do is misstate its own call's talk time."""
+        if media.provider() != media.AGORA:
+            return {"status": "ignored", "reason": "LiveKit calls are driven by LiveKit's webhooks"}
+
+        call = await _locked(db, call_id)
+        if not call:
+            raise HTTPException(status_code=404, detail="Call not found")
+        if user_id not in (call.caller_id, call.receiver_id):
+            raise HTTPException(status_code=403, detail="You are not a participant of this call")
+        if call.status in TERMINAL_STATUSES:
+            await db.commit()
+            return {"status": call.status.value}
+
+        _heartbeats.setdefault(call.id, {})[user_id] = time.monotonic()
+        other_id = call.receiver_id if user_id == call.caller_id else call.caller_id
+        notify: list[tuple[str, dict]] = []
+        watchdog = False
+
+        if event == "both_in" and call.status in (
+            CallStatusEnum.ACCEPTED, CallStatusEnum.CONNECTING, CallStatusEnum.RECONNECTING,
+        ):
+            now = datetime.now(timezone.utc)
+            call.status = CallStatusEnum.CONNECTED
+            # Set once: a participant rejoining after a drop must not restart talk time.
+            if call.started_at is None:
+                call.started_at = now
+            for p in (await db.execute(select(CallParticipant).where(CallParticipant.call_id == call.id))).scalars():
+                p.joined_at = p.joined_at or now
+                p.left_at = None
+            db.add(CallEvent(call_id=call.id, event_type="CallConnected", payload={"reported_by": user_id}))
+            payload = {"call_id": str(call.id), "status": CallStatusEnum.CONNECTED.value,
+                       "started_at": call.started_at.isoformat()}
+            notify += [(uid, payload) for uid in (call.caller_id, call.receiver_id) if uid]
+
+        elif event == "peer_left" and call.status == CallStatusEnum.CONNECTED and other_id:
+            call.status = CallStatusEnum.RECONNECTING
+            gone = (await db.execute(select(CallParticipant).where(
+                CallParticipant.call_id == call.id, CallParticipant.user_id == other_id,
+            ))).scalar_one_or_none()
+            if gone and gone.left_at is None:
+                gone.left_at = datetime.now(timezone.utc)
+            db.add(CallEvent(call_id=call.id, event_type="participant_left",
+                             payload={"participant": other_id, "reported_by": user_id}))
+            notify.append((user_id, {"call_id": str(call.id), "status": CallStatusEnum.RECONNECTING.value}))
+            watchdog = True
+
+        if call.status == CallStatusEnum.CONNECTED:
+            # A sign of life: the durable sweep (core/timeouts.py) ends a connected Agora call only
+            # once nothing has been heard from it for CALL_STALE_CHECK_SECONDS. Not while
+            # RECONNECTING, whose sweep deadline runs from when the drop was reported.
+            call.updated_at = datetime.now(timezone.utc)
+        status = call.status
+        await db.commit()
+        for uid, payload in notify:
+            await ws_manager.send_to_user(uid, "call_state", payload)
+        if watchdog:
+            spawn(CallService._reconnect_watchdog(call.id))
+        if status in (CallStatusEnum.CONNECTED, CallStatusEnum.RECONNECTING) and call.id not in _liveness_watched:
+            _liveness_watched.add(call.id)
+            spawn(CallService._liveness_watchdog(call.id))
+        return {"status": status.value}
+
+    @staticmethod
+    async def _liveness_watchdog(call_id: int):
+        """Agora calls: end a live call whose phones have all stopped sending heartbeats."""
+        try:
+            while True:
+                await asyncio.sleep(MEDIA_LIVENESS_CHECK_SECONDS)
+                beats = _heartbeats.get(call_id) or {}
+                last = max(beats.values(), default=0.0)
+                async with AsyncSessionLocal() as db:
+                    call = (await db.execute(
+                        select(Call).where(Call.id == call_id).with_for_update()
+                    )).scalar_one_or_none()
+                    if not call or call.status not in (CallStatusEnum.CONNECTED, CallStatusEnum.RECONNECTING):
+                        await db.commit()
+                        return
+                    if time.monotonic() - last < MEDIA_HEARTBEAT_TIMEOUT_SECONDS:
+                        await db.commit()
+                        continue
+                    await CallService._finish(db, call, CallStatusEnum.ENDED, by=None)
+                    db.add(CallEvent(call_id=call.id, event_type="HeartbeatLost"))
+                    await db.commit()
+                    data = {"call_id": str(call.id), "status": call.status.value,
+                            "duration_seconds": call.duration_seconds}
+                    for uid in (call.caller_id, call.receiver_id):
+                        if uid:
+                            await _emit(uid, "call_ended", "Call ended", "The call was disconnected.", data)
+                    return
+        finally:
+            _liveness_watched.discard(call_id)
+            _heartbeats.pop(call_id, None)
 
     @staticmethod
     async def record_client_report(db: AsyncSession, call_id: int, user_id: str, report) -> None:

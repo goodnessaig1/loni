@@ -9,7 +9,6 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../context/AuthContext';
-import { EmergencyContactsProvider } from '../context/EmergencyContactsContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import { CallModals } from '../components/CallModals';
 import { queryClient } from '../lib/queryClient';
@@ -36,21 +35,15 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <NotificationProvider>
-          <EmergencyContactsProvider>
-            <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', gestureEnabled: true }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="(driver)" />
-              <Stack.Screen name="driver" />
-              <Stack.Screen name="(partner)" />
-              <Stack.Screen name="partner" />
-            </Stack>
-            <CallModals />
-      <OfflineBanner />
-            <StatusBar style="auto" />
-            <Toast />
-          </EmergencyContactsProvider>
+          <Stack screenOptions={{ headerShown: false, animation: 'ios_from_right', gestureEnabled: true }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+          <CallModals />
+          <OfflineBanner />
+          <StatusBar style="auto" />
+          <Toast />
         </NotificationProvider>
       </AuthProvider>
     </QueryClientProvider>

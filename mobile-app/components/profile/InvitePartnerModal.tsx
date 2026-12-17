@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Modal, TouchableOpacity, TextInput, ScrollView } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import Toast from 'react-native-toast-message';
 import { CalText } from '../CalText';
@@ -19,7 +19,6 @@ interface InvitePartnerModalProps {
 export const InvitePartnerModal = ({ visible, onClose }: InvitePartnerModalProps) => {
   const { colors, isDark } = useTheme();
   const { refreshContacts } = useEmergencyContacts();
-  const [fullname, setFullname] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState("I'm using LONI for pregnancy and recovery support. I'd love for you to join my support circle so we can stay connected during important moments 💜");
   const [isLoading, setIsLoading] = useState(false);
@@ -27,33 +26,29 @@ export const InvitePartnerModal = ({ visible, onClose }: InvitePartnerModalProps
 
   const handleSendInvite = async () => {
     setErrorMessage(null);
-    if (!fullname.trim() || !email.trim()) {
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: 'Please provide both full name and email.',
-      });
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+    if (!message.trim()) {
+      setErrorMessage('Please add a short message for your partner.');
       return;
     }
 
     setIsLoading(true);
     try {
-      await emergencyContactsApi.invitePartner({
-        fullname,
-        email,
-        message,
-      });
-
+      const res = await emergencyContactsApi.invitePartner({ email: address, message: message.trim() });
+      // Inviting someone whose invite is still pending re-sends it ("Invite sent again"): use the server's words.
+      const resent = /again/i.test(res?.message ?? '');
       Toast.show({
         type: 'success',
-        text1: 'Invite Sent!',
-        text2: `An invitation has been sent to ${fullname}.`,
+        text1: resent ? res.message : 'Invite Sent!',
+        text2: resent ? `We emailed ${address} the invitation again.` : `An invitation has been sent to ${address}.`,
       });
 
       await refreshContacts();
       onClose();
-      // Reset form
-      setFullname('');
       setEmail('');
     } catch (error: any) {
       const rawMessage = error.response?.data?.message || error.message || 'Failed to send invite.';
@@ -108,20 +103,6 @@ export const InvitePartnerModal = ({ visible, onClose }: InvitePartnerModalProps
 
             {/* Form Fields */}
             <View className="mb-4">
-              <HelixaText className="text-[15px] font-bold mb-2">Partner Full Name</HelixaText>
-              <View className="rounded-[16px] px-4 py-4" style={{ backgroundColor: colors.surface }}>
-                <TextInput
-                  value={fullname}
-                  onChangeText={setFullname}
-                  placeholder="Enter support partner full name"
-                  placeholderTextColor={colors.textMuted}
-                  className="font-helixa text-[15px]"
-                  style={{ color: colors.text }}
-                />
-              </View>
-            </View>
-
-            <View className="mb-4">
               <HelixaText className="text-[15px] font-bold mb-2">Partner Email</HelixaText>
               <View className="rounded-[16px] px-4 py-4" style={{ backgroundColor: colors.surface }}>
                 <TextInput
@@ -131,6 +112,9 @@ export const InvitePartnerModal = ({ visible, onClose }: InvitePartnerModalProps
                   placeholderTextColor={colors.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  textContentType="emailAddress"
+                  accessibilityLabel="Partner email"
                   className="font-helixa text-[15px]"
                   style={{ color: colors.text }}
                 />
@@ -143,6 +127,8 @@ export const InvitePartnerModal = ({ visible, onClose }: InvitePartnerModalProps
                   value={message}
                   onChangeText={setMessage}
                   multiline
+                  maxLength={1000}
+                  accessibilityLabel="Invite message"
                   className="font-helixa text-[15px] leading-6"
                   style={{ textAlignVertical: 'top', color: colors.textSecondary }}
                 />

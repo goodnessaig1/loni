@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.subscriptions.models import Subscription
@@ -88,7 +89,11 @@ async def start_trial(db: AsyncSession, user_id: str, plan: str) -> Subscription
     ends = now + timedelta(days=TRIAL_DAYS)
     sub = Subscription(user_id=user_id, plan=plan, status='trialing', trial_ends_at=ends, current_period_end=ends)
     db.add(sub)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:  # a double tap: the other request already started it (user_id is UNIQUE)
+        await db.rollback()
+        raise TrialAlreadyUsed()
     await db.refresh(sub)
     return sub
 

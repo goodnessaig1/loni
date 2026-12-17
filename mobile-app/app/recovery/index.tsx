@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
 import { PillsIcon, WalkIcon, WaterIcon, RelaxationIcon } from '../../components/RecoveryIcons';
@@ -89,7 +89,7 @@ export default function RecoveryPlanScreen() {
         </Reveal>
 
         <Reveal index={3}>
-        <HelixaText weight="bold" style={styles.sectionTitle}>Today's Tasks</HelixaText>
+        <HelixaText weight="bold" style={styles.sectionTitle}>Today&apos;s Tasks</HelixaText>
         </Reveal>
 
         {/* Task List */}

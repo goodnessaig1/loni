@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { recheckMicrophonePermission, retryMicrophonePermission, useMicGate } from '../../lib/micPermission';
 import { openAppSettings } from '../../lib/permissions';
 

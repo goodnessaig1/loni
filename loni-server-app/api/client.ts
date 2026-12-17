@@ -21,9 +21,13 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  const token = await SecureStore.getItemAsync('userToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  // A request that brings its own token keeps it (one fetched right after sign-in, before the token is
+  // stored); only the others get the stored one.
+  if (!config.headers.Authorization) {
+    const token = await SecureStore.getItemAsync('userToken');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   // Photos and documents over mobile data can take a while.
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {

@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, String, Boolean, DateTime, Enum, Integer, Float, ForeignKey, JSON, Index
+from sqlalchemy import Column, String, Boolean, Date, DateTime, Enum, Integer, Float, ForeignKey, JSON, Index
 from sqlalchemy.orm import relationship as sa_relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -46,6 +46,13 @@ class User(Base):
     pregnancy_week = Column(String(50), nullable=True)
     pregnancy_start_date = Column(DateTime(timezone=True), nullable=True)
     baby_age = Column(String(50), nullable=True)
+    # Pregnancy setup (maternal module). `edd` is the due date LONI counts from (earliest of a range); the
+    # live week is still derived from pregnancy_start_date (= edd - 280d while pregnant, = birth time after).
+    edd = Column(Date, nullable=True)
+    edd_latest = Column(Date, nullable=True)
+    edd_method = Column(String(20), nullable=True)          # single | range | weeks | lmp
+    birth_recorded_at = Column(DateTime(timezone=True), nullable=True)
+    birth_date = Column(Date, nullable=True)  # the baby's birthday in the mother's own calendar (local date)
     phone = Column(String(50), nullable=True)
     gender = Column(Enum(GenderEnum, native_enum=False, length=50), default=GenderEnum.Female)
     user_type = Column(Enum(UserTypeEnum, native_enum=False, length=50), default=UserTypeEnum.user)

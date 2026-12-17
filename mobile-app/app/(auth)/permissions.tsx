@@ -1,412 +1,260 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import {
-  Linking,
-  View,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Platform
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import { Button } from '../../components/Button';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
-import { useTheme } from '../../context/ThemeContext';
-import type { Palette } from '../../lib/theme';
 import { PressableScale, Reveal } from '../../components/motion';
+import { useTheme } from '../../context/ThemeContext';
+import { useBlockBack } from '../../hooks/useBlockBack';
+import { ONBOARDING_ROUTES, signUpPrompts } from '../../lib/onboarding';
 import {
-  PermissionStatus,
+  getContactsPermissionStatus,
+  getLocationPermissionStatus,
   getNotificationPermissionStatus,
-  requestNotificationPermission,
-  getMicrophonePermissionStatus,
-  requestMicrophonePermission,
   openAppSettings,
+  requestContactsPermission,
+  requestLocationPermission,
+  requestNotificationPermission,
+  type PermissionStatus,
 } from '../../lib/permissions';
+import { BRAND, type Palette } from '../../lib/theme';
+
+type Key = 'location' | 'notifications' | 'contacts';
+
+const PERMISSIONS: {
+  key: Key;
+  title: string;
+  body: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  required: boolean;
+  get: () => Promise<PermissionStatus>;
+  request: () => Promise<PermissionStatus>;
+}[] = [
+  {
+    key: 'location',
+    title: 'Location Access',
+    body: 'We use your location only during emergencies, to dispatch the closest driver to you, fast.',
+    icon: 'map-pin',
+    required: true,
+    get: getLocationPermissionStatus,
+    request: requestLocationPermission,
+  },
+  {
+    key: 'notifications',
+    title: 'Notifications',
+    body: 'Stay informed about rides, calls, and important updates.',
+    icon: 'bell',
+    required: true,
+    get: getNotificationPermissionStatus,
+    request: requestNotificationPermission,
+  },
+  {
+    key: 'contacts',
+    title: 'Emergency Contacts',
+    body: 'Quick access to notify loved ones during emergencies.',
+    icon: 'users',
+    required: false,
+    get: getContactsPermissionStatus,
+    request: requestContactsPermission,
+  },
+];
 
 /**
- * Production permission requirement: request microphone access here, during
- * onboarding, instead of waiting for the user's first call. This screen
- * previously "granted" all three of its cards (Location, Notifications,
- * Emergency Contacts) by just flipping local React state - none of them
- * called a real permission API, and Microphone wasn't even listed. The
- * actual mic prompt only ever fired later, inside components/CallModals.tsx,
- * gated on a call already being in progress - which is exactly the
- * "permission dialog interrupts my first call" problem this screen now
- * exists to prevent. Notifications and Microphone are now real, requested in
- * that order (matching the product's expected onboarding sequence), via the
- * centralized lib/permissions.ts. Location and Emergency Contacts are
- * unrelated to voice calling and are left as they were.
+ * Figma "Enable permissions" (Entry & Onboarding, SCREEN 4). Continue unlocks once every "Required" permission
+ * has been answered: the OS lets people say no, and an app that refuses to go on until they say yes breaks the
+ * App Store and Play rules. A refusal turns the button into "Open Settings" so it can still be fixed here.
  */
 export default function PermissionsScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  // Real OS permission (this used to be a button that only changed its own label, so the first
-  // location prompt appeared in the middle of an emergency request).
-  const [locationStatus, setLocationStatus] = useState<'undetermined' | 'granted' | 'denied' | 'blocked'>('undetermined');
-  const locationGranted = locationStatus === 'granted';
-  const [notificationStatus, setNotificationStatus] = useState<PermissionStatus>('undetermined');
-  const [micStatus, setMicStatus] = useState<PermissionStatus>('undetermined');
-  const [contactsGranted, setContactsGranted] = useState(false);
+  useBlockBack();
+  const [status, setStatus] = useState<Partial<Record<Key, PermissionStatus>>>({});
+  const [busy, setBusy] = useState<Key | null>(null);
 
-  useEffect(() => {
-    // If the user backgrounded the app to grant permission from a previous
-    // "blocked" state, or is revisiting this screen, reflect the real
-    // current status instead of always starting from "not granted".
-    getNotificationPermissionStatus().then(setNotificationStatus);
-    getMicrophonePermissionStatus().then(setMicStatus);
-    Location.getForegroundPermissionsAsync()
-      .then((p) => { if (p.status === 'granted') setLocationStatus('granted'); })
-      .catch(() => {});
+  const refresh = useCallback(async () => {
+    const entries = await Promise.all(
+      PERMISSIONS.map(async (p) => [p.key, await p.get().catch(() => 'undetermined')] as const)
+    );
+    setStatus(Object.fromEntries(entries));
   }, []);
 
-  async function handleGrantLocation() {
-    if (locationStatus === 'blocked') {
-      Linking.openSettings().catch(() => {});
-      return;
-    }
+  useEffect(() => {
+    refresh();
+    // Coming back from Settings: show what was changed there.
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    return () => sub.remove();
+  }, [refresh]);
+
+  const grant = async (key: Key) => {
+    const p = PERMISSIONS.find((x) => x.key === key)!;
+    if (status[key] === 'blocked') return openAppSettings();
+    setBusy(key);
     try {
-      const p = await Location.requestForegroundPermissionsAsync();
-      setLocationStatus(p.status === 'granted' ? 'granted' : p.canAskAgain ? 'denied' : 'blocked');
-    } catch {
-      setLocationStatus('denied');
+      const result = await p.request();
+      setStatus((s) => ({ ...s, [key]: result }));
+    } finally {
+      setBusy(null);
     }
-  }
+  };
 
-  const canContinue = locationStatus !== 'undetermined' && notificationStatus === 'granted' && micStatus === 'granted';
-
-  async function handleGrantNotifications() {
-    if (notificationStatus === 'blocked') {
-      openAppSettings();
-      return;
-    }
-    const result = await requestNotificationPermission();
-    setNotificationStatus(result);
-  }
-
-  async function handleGrantMicrophone() {
-    if (micStatus === 'blocked') {
-      openAppSettings();
-      return;
-    }
-    const result = await requestMicrophonePermission();
-    setMicStatus(result);
-  }
+  const answered = (s?: PermissionStatus) => !!s && s !== 'undetermined';
+  const canContinue = PERMISSIONS.every((p) => !p.required || answered(status[p.key]));
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Reveal index={0}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Feather name="chevron-left" size={28} color={colors.text} />
-        </Pressable>
-
-        <View style={styles.header}>
-          <View style={styles.iconCircle}>
-            <Feather name="check-circle" size={32} color="#10B981" />
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Reveal index={0} style={styles.hero}>
+          <View style={styles.heroIcon}>
+            <Feather name="check-circle" size={26} color="#3FA66B" />
           </View>
-          <CalText style={styles.heading}>Enable permissions</CalText>
-          <HelixaText style={styles.subtext}>
+          <CalText style={styles.title} accessibilityRole="header">
+            Enable permissions
+          </CalText>
+          <HelixaText style={styles.subtitle}>
             These permissions help us provide the best care and support
           </HelixaText>
-        </View>
         </Reveal>
 
-        <View style={styles.cardsContainer}>
-          {/* Notifications */}
-          <Reveal index={1}>
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIcon}>
-                <Feather name="bell" size={20} color={colors.textSecondary} />
-              </View>
-              <View style={styles.cardTextContent}>
-                <View style={styles.cardTitleRow}>
-                  <HelixaText style={styles.cardTitle} weight="bold">Notifications</HelixaText>
-                  <View style={styles.requiredBadge}>
-                    <HelixaText style={styles.requiredText}>Required</HelixaText>
+        <View style={styles.list}>
+          {PERMISSIONS.map((p, i) => {
+            const s = status[p.key];
+            const granted = s === 'granted';
+            return (
+              <Reveal key={p.key} index={i + 1} style={styles.group}>
+                <View style={styles.card}>
+                  <View style={styles.cardIcon}>
+                    <Feather name={p.icon} size={18} color={colors.textSecondary} />
+                  </View>
+                  <View style={styles.cardText}>
+                    <View style={styles.titleRow}>
+                      <HelixaText style={styles.cardTitle} weight="bold">
+                        {p.title}
+                      </HelixaText>
+                      {p.required ? (
+                        <View style={styles.badge}>
+                          <HelixaText style={styles.badgeText}>Required</HelixaText>
+                        </View>
+                      ) : null}
+                    </View>
+                    <HelixaText style={styles.cardBody}>{p.body}</HelixaText>
                   </View>
                 </View>
-                <HelixaText style={styles.cardDescription}>
-                  Stay informed about rides, calls, and important updates.
-                </HelixaText>
-              </View>
-            </View>
-
-            <Pressable
-              style={[styles.grantButton, notificationStatus === 'granted' && styles.grantedButton]}
-              onPress={handleGrantNotifications}
-            >
-              {notificationStatus === 'granted' ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-                  <HelixaText style={styles.grantedText}>Permission Granted.</HelixaText>
-                  <Feather name="check" size={16} color="#D62D88" />
-                </View>
-              ) : notificationStatus === 'blocked' ? (
-                <HelixaText style={styles.grantText}>Open Settings</HelixaText>
-              ) : (
-                <HelixaText style={styles.grantText}>Grant Permission</HelixaText>
-              )}
-            </Pressable>
-          </View>
-          </Reveal>
-
-          {/* Microphone */}
-          <Reveal index={2}>
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIcon}>
-                <Feather name="mic" size={20} color={colors.textSecondary} />
-              </View>
-              <View style={styles.cardTextContent}>
-                <View style={styles.cardTitleRow}>
-                  <HelixaText style={styles.cardTitle} weight="bold">Microphone</HelixaText>
-                  <View style={styles.requiredBadge}>
-                    <HelixaText style={styles.requiredText}>Required</HelixaText>
-                  </View>
-                </View>
-                <HelixaText style={styles.cardDescription}>
-                  Needed so a voice call can start the moment you tap Call - no waiting on a prompt.
-                </HelixaText>
-              </View>
-            </View>
-
-            <Pressable
-              style={[styles.grantButton, micStatus === 'granted' && styles.grantedButton]}
-              onPress={handleGrantMicrophone}
-            >
-              {micStatus === 'granted' ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-                  <HelixaText style={styles.grantedText}>Permission Granted.</HelixaText>
-                  <Feather name="check" size={16} color="#D62D88" />
-                </View>
-              ) : micStatus === 'blocked' ? (
-                <HelixaText style={styles.grantText}>Open Settings</HelixaText>
-              ) : (
-                <HelixaText style={styles.grantText}>Grant Permission</HelixaText>
-              )}
-            </Pressable>
-          </View>
-          </Reveal>
-
-          {/* Location Access */}
-          <Reveal index={3}>
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIcon}>
-                <Feather name="map-pin" size={20} color={colors.textSecondary} />
-              </View>
-              <View style={styles.cardTextContent}>
-                <View style={styles.cardTitleRow}>
-                  <HelixaText style={styles.cardTitle} weight="bold">Location Access</HelixaText>
-                  <View style={styles.requiredBadge}>
-                    <HelixaText style={styles.requiredText}>Required</HelixaText>
-                  </View>
-                </View>
-                <HelixaText style={styles.cardDescription}>
-                  Required for emergency ride dispatch and tracking.
-                </HelixaText>
-              </View>
-            </View>
-
-            <Pressable
-              style={[styles.grantButton, locationGranted && styles.grantedButton]}
-              onPress={handleGrantLocation}
-            >
-              {locationGranted ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-                  <HelixaText style={styles.grantedText}>Permission Granted.</HelixaText>
-                  <Feather name="check" size={16} color="#D62D88" />
-                </View>
-              ) : (
-                <HelixaText style={styles.grantText}>
-                  {locationStatus === 'blocked' ? 'Open Settings' : locationStatus === 'denied' ? 'Try Again' : 'Grant Permission'}
-                </HelixaText>
-              )}
-            </Pressable>
-          </View>
-          </Reveal>
-
-          {/* Emergency Contacts */}
-          <Reveal index={4}>
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardIcon}>
-                <Feather name="users" size={20} color={colors.textSecondary} />
-              </View>
-              <View style={styles.cardTextContent}>
-                <View style={styles.cardTitleRow}>
-                  <HelixaText style={styles.cardTitle} weight="bold">Emergency Contacts</HelixaText>
-                </View>
-                <HelixaText style={styles.cardDescription}>
-                  Quick access to notify loved ones during emergencies.
-                </HelixaText>
-              </View>
-            </View>
-
-            <Pressable
-              style={[styles.grantButton, contactsGranted && styles.grantedButton]}
-              onPress={() => setContactsGranted(true)}
-            >
-              {contactsGranted ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-                  <HelixaText style={styles.grantedText}>Permission Granted.</HelixaText>
-                  <Feather name="check" size={16} color="#D62D88" />
-                </View>
-              ) : (
-                <HelixaText style={styles.grantText}>Grant Permission</HelixaText>
-              )}
-            </Pressable>
-          </View>
-          </Reveal>
+                <PressableScale
+                  onPress={() => grant(p.key)}
+                  disabled={granted || busy !== null}
+                  style={styles.grant}
+                  accessibilityRole="button"
+                  accessibilityLabel={granted ? `${p.title} granted` : `Grant ${p.title}`}
+                  accessibilityState={{ disabled: granted, busy: busy === p.key }}>
+                  {granted ? (
+                    <>
+                      <HelixaText style={styles.grantedText} weight="bold">
+                        Permission Granted
+                      </HelixaText>
+                      <Feather name="check" size={16} color={BRAND.pink} />
+                    </>
+                  ) : (
+                    <HelixaText style={styles.grantText} weight="bold">
+                      {s === 'blocked' ? 'Open Settings' : 'Grant Permission'}
+                    </HelixaText>
+                  )}
+                </PressableScale>
+              </Reveal>
+            );
+          })}
         </View>
 
-        <Reveal index={5}>
-        <PressableScale
-          style={[styles.continueButton, canContinue ? styles.continueButtonActive : styles.continueButtonDisabled]}
-          disabled={!canContinue}
-          onPress={() => router.push('/(auth)/emergency-contacts')}
-        >
-          <HelixaText style={styles.continueButtonText} weight="bold">Continue</HelixaText>
-        </PressableScale>
+        <Reveal index={4} style={styles.footer}>
+          <Button
+            title="Continue"
+            onPress={() => {
+              // Her answers are in: the app may now register for pushes (context/NotificationContext.tsx).
+              signUpPrompts.release();
+              router.replace(ONBOARDING_ROUTES.emergencyContacts);
+            }}
+            disabled={!canContinue}
+          />
         </Reveal>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const makeStyles = (c: Palette) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: c.bg,
-  },
-  scrollContent: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: c.successSoft, // Light green
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  heading: {
-    fontSize: 26,
-    lineHeight: 32,
-    color: c.text,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  subtext: {
-    fontSize: 15,
-    color: c.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-    lineHeight: 22,
-  },
-  cardsContainer: {
-    gap: 16,
-    marginBottom: 40,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: c.border,
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: c.bgSoft,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    marginBottom: 16,
-  },
-  cardIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: c.bgSoft,
-    borderWidth: 1,
-    borderColor: c.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  cardTextContent: {
-    flex: 1,
-  },
-  cardTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-    gap: 8,
-  },
-  cardTitle: {
-    fontSize: 15,
-    color: c.text,
-  },
-  requiredBadge: {
-    backgroundColor: c.primarySoft, // Light pink
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-  },
-  requiredText: {
-    fontSize: 11,
-    color: '#D62D88',
-  },
-  cardDescription: {
-    fontSize: 13,
-    color: c.textSecondary,
-    lineHeight: 18,
-  },
-  grantButton: {
-    alignSelf: 'flex-end',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.bgSoft,
-  },
-  grantedButton: {
-    borderColor: c.primarySoft,
-    backgroundColor: c.bgSoft,
-  },
-  grantText: {
-    fontSize: 14,
-    color: c.text,
-  },
-  grantedText: {
-    fontSize: 14,
-    color: '#D62D88',
-  },
-  continueButton: {
-    borderRadius: 9999,
-    paddingVertical: 18,
-    alignItems: 'center',
-  },
-  continueButtonActive: {
-    backgroundColor: '#D62D88',
-  },
-  continueButtonDisabled: {
-    backgroundColor: c.primaryDisabled,
-  },
-  continueButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-  },
-});
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.bg },
+    content: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 32 },
+    hero: { alignItems: 'center', gap: 10 },
+    heroIcon: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: 'rgba(63,166,107,0.14)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 6,
+    },
+    title: { fontSize: 24, color: c.text, textAlign: 'center' },
+    subtitle: {
+      fontSize: 15,
+      lineHeight: 21,
+      color: c.textSecondary,
+      textAlign: 'center',
+      maxWidth: 300,
+    },
+    list: { marginTop: 32, gap: 14 },
+    group: {
+      backgroundColor: c.bgSoft,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 16,
+      padding: 10,
+      gap: 10,
+    },
+    card: {
+      flexDirection: 'row',
+      gap: 12,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 12,
+      padding: 14,
+    },
+    cardIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: c.bgSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardText: { flex: 1, gap: 6 },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+    cardTitle: { fontSize: 15, color: c.text },
+    badge: {
+      backgroundColor: c.primarySoft,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 3,
+    },
+    badgeText: { fontSize: 12, color: BRAND.pink },
+    cardBody: { fontSize: 13, lineHeight: 19, color: c.textSecondary },
+    grant: {
+      alignSelf: 'flex-end',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 999,
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+    },
+    grantText: { fontSize: 13, color: c.text },
+    grantedText: { fontSize: 13, color: BRAND.pink },
+    footer: { marginTop: 32 },
+  });

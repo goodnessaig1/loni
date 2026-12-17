@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../../components/HelixaText';
 import { CareScreen, SectionTitle, StageBanner } from '../../components/care/CareParts';
 import { useTheme } from '../../context/ThemeContext';

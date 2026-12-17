@@ -2,7 +2,8 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { format } from 'date-fns';
 import { CalText } from '../components/CalText';
 import { HelixaText } from '../components/HelixaText';
@@ -66,7 +67,12 @@ export default function CallSummaryScreen() {
       </View>
 
       <Reveal index={3}>
-        <Button title="Back to Dashboard" onPress={() => router.replace('/(tabs)')} style={styles.button} />
+        <Button
+          title="Back to Dashboard"
+          // The dashboard is already underneath: go back to it rather than stacking a second copy.
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+          style={styles.button}
+        />
       </Reveal>
     </SafeAreaView>
   );

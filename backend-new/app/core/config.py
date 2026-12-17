@@ -5,6 +5,10 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Loni Backend"
     API_V1_STR: str = "/api/v1"
     FRONTEND_URL: str = "http://localhost:8081"
+    # Where the partner invite email's "Accept Invitation" button goes: the mother app (mobile-app, scheme
+    # "loni") opens app/(auth)/partner-setup.tsx with ?email=&inviter=. Use an https universal/app link in
+    # production if one is set up (some mail apps don't make custom-scheme links clickable).
+    PARTNER_SETUP_URL: str = "loni://partner-setup"
     
     # Database
     DATABASE_URL: str = ""
@@ -49,6 +53,15 @@ class Settings(BaseSettings):
     # hands this to clients in CallActionResponse.livekit_url so the app
     # never has to hardcode it.
     LIVEKIT_PUBLIC_URL: str = ""
+
+    # --- Call media provider ---
+    # Which service carries the audio of a call: "agora" (the default) or "livekit". The rest of the
+    # call system (ringing, accept, history, push) is the same for both; only the room/token differs.
+    CALL_PROVIDER: str = "agora"
+    # Agora project credentials (Agora Console > Projects). The App ID is public (it goes to the
+    # apps); the App Certificate signs tokens and must stay on the server.
+    AGORA_APP_ID: str = ""
+    AGORA_APP_CERTIFICATE: str = ""
 
     # --- APNs VoIP (PushKit) ---
     # Issue 4's hard requirement: FCM/APNs "remote-notification" pushes are
@@ -135,6 +148,9 @@ class Settings(BaseSettings):
     WEB_SEARCH_API_KEY: Optional[str] = None
 
     # --- Emergency ride dispatch (drivers) ---
+    # Riders/drivers are not part of the MVP. With this off the /rides and /driver-training routers are
+    # not mounted, drivers cannot answer calls and the admin dispatch views are hidden.
+    RIDES_ENABLED: bool = False
     # Server-side Google Maps key used for Directions, Places (nearest
     # hospital) and Geocoding. Leave unset in dev: the maps service falls
     # back to straight-line (haversine) distance + a null route polyline so

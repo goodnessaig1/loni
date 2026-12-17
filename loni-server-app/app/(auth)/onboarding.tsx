@@ -3,7 +3,7 @@ import { View, StyleSheet, useWindowDimensions, Pressable, FlatList, NativeSynth
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HelixaText } from '../../components/HelixaText';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 
 const slides = [
@@ -13,7 +13,7 @@ const slides = [
     highlight: 'support',
     headingPart2: ' that moves with urgency.',
     text: 'Request urgent transport, notify loved ones, and stay connected when every second matters.',
-    image: require('../../assets/images/onboarding1.png'),
+    image: require('../../assets/images/onboarding1.webp'),
   },
   {
     id: '2',
@@ -21,7 +21,7 @@ const slides = [
     highlight: 'real',
     headingPart2: ' nurse anytime.',
     text: 'Get calm, trusted support from trained maternal care nurses whenever you feel unsure or overwhelmed.',
-    image: require('../../assets/images/onboarding2.svg'),
+    image: require('../../assets/images/onboarding2.webp'),
   },
   {
     id: '3',
@@ -29,7 +29,7 @@ const slides = [
     highlight: 'beyond',
     headingPart2: ' childbirth.',
     text: 'Daily guidance, wellness check-ins, and simple recovery plans designed for new mothers.',
-    image: require('../../assets/images/onboarding3.svg'),
+    image: require('../../assets/images/onboarding3.webp'),
   },
   {
     id: '4',
@@ -37,7 +37,7 @@ const slides = [
     highlight: 'system',
     headingPart2: ' stays connected.',
     text: 'Partners and loved ones can stay informed, respond during emergencies, and support your recovery journey.',
-    image: require('../../assets/images/onboarding4.svg'),
+    image: require('../../assets/images/onboarding4.webp'),
   }
 ];
 
@@ -121,7 +121,7 @@ export default function OnboardingScreen() {
 
       <View style={styles.footer}>
         {/* Loni logo */}
-        <Image source={require('../../assets/logo.svg')} style={styles.logo} contentFit="contain" />
+        <Image source={require('../../assets/logo.webp')} style={styles.logo} contentFit="contain" />
 
         <Pressable
           style={styles.skipButton}

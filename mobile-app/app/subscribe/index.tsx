@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Redirect, useRouter } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import { CalText } from '../../components/CalText';
@@ -28,7 +28,7 @@ export default function SubscribeScreen() {
     if (plans && !plans.plans.some((p) => p.id === selected)) setSelected(plans.plans[0].id);
   }, [plans, selected]);
 
-  if (hasAccess) return <Redirect href="/(tabs)/upgrade" />;
+  if (hasAccess) return <Redirect href="/profile/subscription" />;
 
   const canStart = !!subscription?.can_start_trial;
   const days = plans?.trial_days ?? 7;

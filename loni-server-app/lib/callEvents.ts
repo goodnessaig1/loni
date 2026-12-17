@@ -15,6 +15,7 @@
  * or a flicker back to a stale screen.
  */
 import { apiClient } from '../api/client';
+import { mediaFromResponse } from './callMedia';
 import { useCallStore, ParticipantInfo } from '../store/callStore';
 import { reportConnected, reportCallEnded, displayIncomingCall } from './callKeepService';
 
@@ -66,8 +67,7 @@ export async function acceptCallDirect(callId: number) {
   }
   useCallStore.getState().setConnecting({
     callId,
-    roomToken: res.data.token,
-    livekitUrl: res.data.livekit_url,
+    ...mediaFromResponse(res.data),
     remote: toParticipant(res.data.participant),
   });
   return res.data;
@@ -99,10 +99,7 @@ export async function applyServerCallEvent(type: string, data: any) {
   switch (type) {
     case 'incoming_call': {
       if (callId == null) return;
-      store.setIncomingCall(callId, data.room_name, toParticipant(data.caller), {
-        kind: data.kind === 'ride' ? 'ride' : 'nurse',
-        rideId: data.ride_id != null ? Number(data.ride_id) : null,
-      });
+      store.setIncomingCall(callId, data.room_name, toParticipant(data.caller));
       // Ensures the native CallKit/ConnectionService UI shows up even when
       // this event arrived over the WebSocket or a foreground Firebase
       // message rather than the VoIP-push/FCM-background path (which
@@ -120,7 +117,7 @@ export async function applyServerCallEvent(type: string, data: any) {
       if (callId == null) return;
       if (data?.answered_here && answering.has(callId)) return; // this phone is the one answering
       if (store.callId === callId && (store.status === 'CONNECTING' || store.status === 'CONNECTED')) return;
-      // A call this user started (a driver calling the passenger) was answered: fetch a room token.
+      // A call this user started was answered: fetch a room token.
       if (store.isOutgoing && store.callId === callId) {
         if (joinInFlight.has(callId)) return;
         joinInFlight.add(callId);
@@ -129,8 +126,7 @@ export async function applyServerCallEvent(type: string, data: any) {
           const res = await apiClient.post(`/calls/${callId}/join`);
           store.setConnecting({
             callId,
-            roomToken: res.data.token,
-            livekitUrl: res.data.livekit_url,
+            ...mediaFromResponse(res.data),
             remote: toParticipant(res.data.participant) ?? toParticipant(data.receiver),
           });
         } catch (e) {

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, View, StyleSheet, Dimensions } from 'react-native';
+import { ScrollView, View, StyleSheet, Dimensions, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,10 +9,10 @@ import { ProfileHeader } from '../../components/profile/ProfileHeader';
 import { SupportPartnersCard } from '../../components/profile/SupportPartnersCard';
 import { ProfileSection } from '../../components/profile/ProfileSection';
 import { ProfileMenuItem } from '../../components/profile/ProfileMenuItem';
+import { experienceOf } from '../../lib/experience';
+
 import { InvitePartnerModal } from '../../components/profile/InvitePartnerModal';
-import { CancelPrompt } from '../../components/subscription/CancelPrompt';
 import { useSubscription } from '../../hooks/useSubscription';
-import { shortDate } from '../../lib/format';
 import { useRouter } from 'expo-router';
 import { HelixaText } from '../../components/HelixaText';
 import { useTheme } from '../../context/ThemeContext';
@@ -21,31 +21,29 @@ import { Reveal } from '../../components/motion';
 
 const { width } = Dimensions.get('window');
 
+/** Public website (privacy policy, terms). */
+const WEB_URL = 'https://lonimum.com';
+
 export default function ProfileScreen() {
   const { user, logoutUser } = useAuth();
+  const experience = experienceOf(user);
   const { colors, isDark, preference } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const themeLabel = preference === 'system' ? 'System' : preference === 'dark' ? 'Dark' : 'Light';
   const uploadMutation = useUploadProfilePicture();
   const router = useRouter();
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [isCancelSubVisible, setIsCancelSubVisible] = useState(false);
   const { subscription, hasAccess } = useSubscription();
 
-  const onCancelSubscription = () => {
-    if (!hasAccess) return router.push('/subscribe');
-    if (subscription?.state === 'cancelled') {
-      return Toast.show({ type: 'info', text1: 'Already cancelled', text2: `Your access runs until ${shortDate(subscription.access_ends_at)}.` });
-    }
-    setIsCancelSubVisible(true);
-  };
 
   const firstName = user?.name ? user.name.split(' ')[0] : 'User';
   let statusText = '';
   if (user?.status === 'pregnant') {
     statusText = user.trimester ? user.trimester : 'Pregnant';
   } else if (user?.status === 'newMom') {
-    statusText = user.babyAge ? `Baby is ${user.babyAge} old` : 'New Mom';
+    // The server sends babyAge as a bare week count ("3"); 0 means the first week.
+    const weeks = parseInt(String(user.babyAge ?? ''), 10);
+    statusText = Number.isNaN(weeks) ? 'New Mom' : weeks < 1 ? 'Baby is under a week old' : `Baby is ${weeks} ${weeks === 1 ? 'week' : 'weeks'} old`;
   }
 
   const handleLogout = async () => {
@@ -127,7 +125,15 @@ export default function ProfileScreen() {
 
           <Reveal index={2}>
           <ProfileSection>
-            <ProfileMenuItem icon="heart" title={user?.status === 'general' || user?.status === 'ttc' ? 'My Journey' : 'Pregnancy Status'} onPress={() => router.push('/pregnancy-status')} />
+            <ProfileMenuItem icon="user" title="Edit Profile" onPress={() => router.push('/profile/edit')} />
+            {experience === 'pregnant' && <ProfileMenuItem icon="heart" title="Pregnancy Status" onPress={() => router.push('/pregnancy-status')} />}
+            {experience === 'postpartum' && <ProfileMenuItem icon="heart" title="Postpartum Status" onPress={() => router.push('/postpartum')} />}
+            {/* Set-up pending, or a "Just a girl" who has become pregnant: the set-up switches her to the pregnancy journey. */}
+            {(experience === 'pregnant-setup' || experience === 'girl') && (
+              <ProfileMenuItem icon="heart" title={experience === 'girl' ? "I'm Pregnant" : 'Set Up My Pregnancy'} onPress={() => router.push('/pregnancy/setup')} />
+            )}
+            {experience !== 'girl' && <ProfileMenuItem icon="map-pin" title="My Hospitals" onPress={() => router.push('/hospitals')} />}
+            <ProfileMenuItem icon="book-open" title="My Journal" onPress={() => router.push('/journal')} />
             <ProfileMenuItem icon="users" title="Emergency Contacts" onPress={() => router.push('/profile/emergency-contacts')} isLast />
           </ProfileSection>
           </Reveal>
@@ -136,12 +142,20 @@ export default function ProfileScreen() {
           <ProfileSection>
             <ProfileMenuItem icon="moon" title={`${themeLabel} Theme`} onPress={() => router.push('/profile/theme')} />
             <ProfileMenuItem icon="bell" title="Notification Settings" onPress={() => router.push('/notification-settings')} />
-            <ProfileMenuItem icon="x-circle" title="Cancel Subscription" onPress={onCancelSubscription} />
-            <ProfileMenuItem icon="shield" title="Privacy & Permissions" onPress={() => router.push('/profile/privacy-permissions')} isLast />
+            <ProfileMenuItem icon="star" title="My Subscription" onPress={() => router.push(hasAccess || subscription?.state === 'cancelled' ? '/profile/subscription' : '/subscribe')} isLast />
           </ProfileSection>
           </Reveal>
 
           <Reveal index={4}>
+          <ProfileSection>
+            <ProfileMenuItem icon="lock" title="Change Password" onPress={() => router.push('/profile/change-password')} />
+            <ProfileMenuItem icon="shield" title="Privacy & Permissions" onPress={() => router.push('/profile/privacy-permissions')} />
+            <ProfileMenuItem icon="file-text" title="Privacy Policy" onPress={() => Linking.openURL(`${WEB_URL}/privacy`)} />
+            <ProfileMenuItem icon="file" title="Terms of Service" onPress={() => Linking.openURL(`${WEB_URL}/terms`)} isLast />
+          </ProfileSection>
+          </Reveal>
+
+          <Reveal index={5}>
           <ProfileSection backgroundColor={colors.dangerSoft}>
             <ProfileMenuItem icon="log-out" title="Sign Out" color={colors.danger} onPress={handleLogout} isLast />
           </ProfileSection>
@@ -152,11 +166,6 @@ export default function ProfileScreen() {
 
       <InvitePartnerModal visible={isModalVisible} onClose={() => setIsModalVisible(false)} />
       
-      <CancelPrompt
-        visible={isCancelSubVisible}
-        onClose={() => setIsCancelSubVisible(false)}
-        onContinue={() => { setIsCancelSubVisible(false); router.push('/profile/cancel-subscription'); }}
-      />
     </SafeAreaView>
   );
 }

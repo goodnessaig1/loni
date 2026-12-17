@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 import { cdnImage } from '../../lib/cdnImage';
 
 // Shown until she adds a photo (it used to load a random stranger's picture from pravatar.cc).
-const DEFAULT_AVATAR = require('../../assets/images/default-avatar.png');
+const DEFAULT_AVATAR = require('../../assets/images/default-avatar.webp');
 
 type ProfileHeaderProps = {
   firstName: string;

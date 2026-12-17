@@ -1,14 +1,14 @@
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 
 export const SupportPartnersCard = ({ onPress }: { onPress?: () => void }) => {
   return (
     <TouchableOpacity style={styles.card} onPress={onPress}>
       <Image 
-        source={require('../../assets/images/support.png')} 
+        source={require('../../assets/images/support.webp')} 
         style={styles.bgImage}
         contentFit="cover"
       />

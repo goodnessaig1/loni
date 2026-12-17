@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import { HelixaText } from '../../components/HelixaText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,12 +11,14 @@ import { checkinsApi } from '../../api/checkins';
 import { useCheckinPreferences } from '../../hooks/useCheckins';
 import { queryClient } from '../../lib/queryClient';
 import { ChangePasswordModal } from '../../components/profile/ChangePasswordModal';
+import { DeleteAccountSheet } from '../../components/profile/DeleteAccountSheet';
 import { Reveal } from '../../components/motion';
 
 export default function PrivacyPermissionsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [isPasswordModalVisible, setIsPasswordModalVisible] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { prefs, update: updatePrefs } = useCheckinPreferences();
   const forgetAll = () =>
     Alert.alert(
@@ -114,7 +116,7 @@ export default function PrivacyPermissionsScreen() {
           )}
           <TouchableOpacity activeOpacity={0.6} onPress={() => router.push('/profile/loni-memory' as any)} className="flex-row justify-between items-center p-4 rounded-[14px]" style={{ backgroundColor: colors.elevated }}>
             <View className="flex-1 pr-4">
-              <HelixaText className="text-[15px] mb-1">Loni's Understanding: what Loni remembers</HelixaText>
+              <HelixaText className="text-[15px] mb-1">Loni&apos;s Understanding: what Loni remembers</HelixaText>
               <HelixaText className="text-[13px] leading-4" style={{ color: colors.textSecondary }}>Correct, mark as better, or delete each item</HelixaText>
             </View>
             <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: colors.surface }}>
@@ -169,7 +171,7 @@ export default function PrivacyPermissionsScreen() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity activeOpacity={0.6} className="flex-row justify-between items-center p-4 rounded-[14px]" style={{ backgroundColor: colors.elevated }}>
+          <TouchableOpacity activeOpacity={0.6} onPress={() => setDeleting(true)} accessibilityRole="button" className="flex-row justify-between items-center p-4 rounded-[14px]" style={{ backgroundColor: colors.elevated }}>
             <View className="flex-1 pr-4">
               <HelixaText className="text-[15px] mb-1">Delete Account</HelixaText>
               <HelixaText className="text-[13px] leading-4" style={{ color: colors.textSecondary }}>Permanently remove all your data</HelixaText>
@@ -194,6 +196,7 @@ export default function PrivacyPermissionsScreen() {
         visible={isPasswordModalVisible} 
         onClose={() => setIsPasswordModalVisible(false)} 
       />
+      <DeleteAccountSheet visible={deleting} onClose={() => setDeleting(false)} />
     </SafeAreaView>
   );
 }

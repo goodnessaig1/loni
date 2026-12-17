@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
@@ -57,7 +57,7 @@ export default function VerifyPhoneScreen() {
       router.push('/(auth)/permissions');
     } catch (error: any) {
       console.error('Phone verification failed:', error.response?.data || error.message);
-      alert(error.response?.data?.error || 'Verification failed');
+      alert(error?.message || 'Verification failed'); // server message, incl. 429 "Too many wrong codes"
     }
   };
 

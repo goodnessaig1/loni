@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, TouchableOpacity, TextInput, Dimensions } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { Redirect, useRouter } from 'expo-router';
 import { HelixaText } from '../../components/HelixaText';
@@ -54,7 +54,7 @@ export default function CancelSubscriptionScreen() {
 
   const onReschedule = () =>
     resume.mutate(undefined, {
-      onSuccess: () => router.replace('/(tabs)/upgrade'),
+      onSuccess: () => router.dismissTo('/profile/subscription'),
       onError: (e: any) =>
         Toast.show({ type: 'error', text1: 'Could not resume', text2: e?.response?.data?.message || e?.message }),
     });
@@ -92,7 +92,7 @@ export default function CancelSubscriptionScreen() {
             <Reveal index={1}>
             <View className="items-center mt-6 mb-8">
               <Image 
-                source={require('../../assets/images/cancel-sad.png')} 
+                source={require('../../assets/images/cancel-sad.webp')} 
                 style={{ width: 120, height: 120 }} 
                 contentFit="contain" 
               />
@@ -166,7 +166,7 @@ export default function CancelSubscriptionScreen() {
             <Reveal index={1}>
             <View className="items-center mb-8">
               <Image 
-                source={require('../../assets/images/cry.png')} 
+                source={require('../../assets/images/cry.webp')} 
                 style={{ width: 140, height: 140 }} 
                 contentFit="contain" 
               />
@@ -244,7 +244,7 @@ export default function CancelSubscriptionScreen() {
             <Reveal index={1}>
             <View className="items-center mt-4 mb-8">
               <Image 
-                source={require('../../assets/images/cry-star.png')} 
+                source={require('../../assets/images/cry-star.webp')} 
                 style={{ width: 140, height: 140 }} 
                 contentFit="contain" 
               />
@@ -263,7 +263,7 @@ export default function CancelSubscriptionScreen() {
             <Reveal index={3}>
             <View style={{ height: 96, borderRadius: 24, marginBottom: 48, overflow: 'hidden', position: 'relative', backgroundColor: colors.surface }}>
               <Image 
-                source={isDark ? require('../../assets/images/support-dark.png') : require('../../assets/images/support.png')} 
+                source={isDark ? require('../../assets/images/support-dark.webp') : require('../../assets/images/support.webp')} 
                 style={{ position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 }}
                 contentFit="cover"
                 contentPosition="right"
@@ -286,7 +286,7 @@ export default function CancelSubscriptionScreen() {
 
             <TouchableOpacity 
               className="w-full py-4 items-center mb-6"
-              onPress={() => router.replace('/(tabs)')}
+              onPress={() => router.dismissTo('/(tabs)')}
             >
               <HelixaText className="text-gray-500 text-[16px]" weight="bold">Back to home</HelixaText>
             </TouchableOpacity>

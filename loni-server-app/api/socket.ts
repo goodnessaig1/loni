@@ -1,9 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { API_URL } from './client';
 import { applyServerCallEvent } from '../lib/callEvents';
-import { handleAccountApproved } from '../lib/accountStatus';
-import { applyServerRideEvent } from '../lib/rideEvents';
-import { applyPartnerEvent } from '../lib/partnerEvents';
+import { handleAccountApproved, handleAccountSuspended } from '../lib/accountStatus';
 
 /**
  * Real-time call signaling socket (Issue 1, 2, 8, 10, 11).
@@ -30,12 +28,6 @@ let pingInterval: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempts = 0;
 let manuallyClosed = false;
-let currentUserType: string | undefined;
-
-/** Set by NotificationContext whenever the signed-in user changes. */
-export function setSocketUserType(t: string | undefined) {
-  currentUserType = t;
-}
 
 let opening = false;
 
@@ -71,9 +63,6 @@ function watchAppState() {
     reconnectAttempts = 0;
     connectCallSocket();
     require('../lib/callSync').reconcileCall();
-    if (currentUserType === 'partner') require('../lib/partnerEvents').refreshPartnerViews();
-    // A driver may have missed ride_request / ride_taken / ride_cancelled while disconnected.
-    if (currentUserType === 'driver') require('../lib/rideEvents').resyncDriverRides();
   });
 }
 
@@ -103,51 +92,44 @@ export async function connectCallSocket(): Promise<void> {
   if (manuallyClosed || (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING))) return;
   const url = `${wsBaseUrl()}/calls/ws?${credential}`;
 
+  let ws: WebSocket;
   try {
-    socket = new WebSocket(url);
+    ws = new WebSocket(url);
   } catch (e) {
     console.warn('[CallSocket] failed to construct WebSocket', e);
     scheduleReconnect();
     return;
   }
+  socket = ws;
 
-  socket.onopen = () => {
+  ws.onopen = () => {
     reconnectAttempts = 0;
     require('../lib/connectivity').markOnline();
     // Anything that happened to a call or a ringing request while we were disconnected.
     require('../lib/callSync').reconcileCall();
-    // A partner may have missed her sharing/stage changes or new updates while offline.
-    if (currentUserType === 'partner') require('../lib/partnerEvents').refreshPartnerViews();
-    // A driver may have missed ride_request / ride_taken / ride_cancelled while disconnected.
-    if (currentUserType === 'driver') require('../lib/rideEvents').resyncDriverRides();
     console.log('[CallSocket] connected');
     if (pingInterval) clearInterval(pingInterval);
     pingInterval = setInterval(() => {
       try {
-        socket?.send(JSON.stringify({ type: 'ping' }));
+        ws.send(JSON.stringify({ type: 'ping' }));
       } catch (e) {
         // send failing means the socket is dead; onclose will fire next.
       }
     }, 25000);
   };
 
-  socket.onmessage = (event) => {
+  ws.onmessage = (event) => {
     try {
       const msg = JSON.parse(event.data as string);
       if (msg.type === 'pong') return;
       if (msg.type === 'account_status') {
         if (msg.data?.account_status === 'active') handleAccountApproved();
+        else if (msg.data?.account_status === 'suspended') handleAccountSuspended();
         return;
       }
-      if (typeof msg.type === 'string' && msg.type.startsWith('partner_')) {
-        applyPartnerEvent(msg.type, msg.data);
-        return;
-      }
-      if (typeof msg.type === 'string' && (msg.type.startsWith('ride_') || msg.type === 'pregnancy_update')) {
-        // A partner's events are about the mother's ride, never a trip of their own.
-        if (currentUserType !== 'partner') applyServerRideEvent(msg.type, msg.data);
-        // Harmless no-op for a driver/nurse session - see lib/partnerEvents.ts.
-        applyPartnerEvent(msg.type, msg.data);
+      // Support-partner and ride events belong to the mother app now (partners moved there; rides are
+      // off for the MVP). Ignore them rather than hand them to the call handler.
+      if (typeof msg.type === 'string' && (msg.type.startsWith('partner_') || msg.type.startsWith('ride_') || msg.type === 'pregnancy_update')) {
         return;
       }
       applyServerCallEvent(msg.type, msg.data);
@@ -156,11 +138,14 @@ export async function connectCallSocket(): Promise<void> {
     }
   };
 
-  socket.onerror = (e) => {
+  ws.onerror = (e) => {
     console.warn('[CallSocket] error', e);
   };
 
-  socket.onclose = () => {
+  ws.onclose = () => {
+    // A socket closed by disconnectCallSocket() (sign-out, then a quick sign-in) closes after a newer
+    // one may already be open: it must not clear that one's keepalive or reference.
+    if (socket !== ws) return;
     if (pingInterval) {
       clearInterval(pingInterval);
       pingInterval = null;

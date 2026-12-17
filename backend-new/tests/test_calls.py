@@ -249,3 +249,21 @@ async def test_a_dropped_participant_who_does_not_return_ends_the_call(person, s
         c = await s.get(Call, call_id)
         assert c.status == CallStatusEnum.ENDED and c.duration_seconds >= 179
     assert _events(_no_livekit, "call_ended") == {mum.id, a.id}
+
+
+async def test_a_call_that_never_connected_has_no_talk_time(person, session_factory):
+    """Answered, but nobody got into the room: the wait is not talk time, and the nurse's stats skip it."""
+    from datetime import datetime, timedelta, timezone
+    from app.modules.calls.services.call_stats import get_user_call_stats
+    mum = await person("Amara")
+    a = await person("A", UserTypeEnum.nurse)
+    answered = datetime.now(timezone.utc) - timedelta(minutes=2)
+    async with session_factory() as s:
+        c = Call(caller_id=mum.id, receiver_id=a.id, room_name="r-never", status=CallStatusEnum.CONNECTING, answered_at=answered)
+        s.add(c)
+        await s.commit()
+        await CallService._finish(s, c, CallStatusEnum.FAILED, by=None)
+        await s.commit()
+        assert c.duration_seconds == 0
+        stats = await get_user_call_stats(s, a.id)
+    assert stats["total_calls"] == 0
