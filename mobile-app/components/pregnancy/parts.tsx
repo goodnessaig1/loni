@@ -1,6 +1,6 @@
 import React from 'react';
 import { Linking, Platform, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { HelixaText } from '../HelixaText';
 import { PressableScale } from '../motion';

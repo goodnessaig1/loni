@@ -43,10 +43,11 @@ export const useLogin = () => {
       remember?: boolean;
     }) => {
       const res = await apiClient.post('/auth/login', credentials);
-      await loginUser(res.data.data.token, res.data.data.user, { remember });
+      const me = await loginUser(res.data.data.token, res.data.data.user, { remember });
       // Fetch user details via auth/me (the login response's user stands in if this fails)
       await refreshUser();
-      return res.data;
+      // The signed-in account, so the caller can send it to its own home (lib/postAuthRoute.ts).
+      return me;
     },
   });
 };

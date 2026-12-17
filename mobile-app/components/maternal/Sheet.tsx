@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 import { ModalKeyboardAvoid } from '../KeyboardAvoid';
 import { useTheme } from '../../context/ThemeContext';

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Toast from 'react-native-toast-message';
 import { useMutation } from '@tanstack/react-query';
 import { SubScreen } from '../../components/profile/SubScreen';
@@ -50,7 +50,7 @@ export default function EditProfileScreen() {
     }>
       <TouchableOpacity onPress={photo.pick} disabled={photo.isUploading} accessibilityRole="button" accessibilityLabel="Change profile photo"
         style={{ alignSelf: 'center', marginBottom: 28 }}>
-        <Image source={user?.profilePicture ? { uri: cdnImage(user.profilePicture, 112) } : require('../../assets/images/default-avatar.png')}
+        <Image source={user?.profilePicture ? { uri: cdnImage(user.profilePicture, 112) } : require('../../assets/images/default-avatar.webp')}
           style={{ width: 112, height: 112, borderRadius: 56 }} contentFit="cover" />
         <View style={{ position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18, backgroundColor: BRAND.pink, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg }}>
           {photo.isUploading ? <ActivityIndicator size="small" color="#FFF" /> : <Feather name="camera" size={15} color="#FFF" />}

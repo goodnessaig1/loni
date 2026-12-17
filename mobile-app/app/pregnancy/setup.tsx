@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import { HelixaText } from '../../components/HelixaText';
@@ -138,7 +138,7 @@ export default function PregnancySetupScreen() {
           <BackButton />
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Image source={require('../../assets/images/pregnancy-support.png')} style={{ width: '80%', height: '90%' }} contentFit="contain"
+          <Image source={require('../../assets/images/pregnancy-support.webp')} style={{ width: '80%', height: '90%' }} contentFit="contain"
             accessibilityIgnoresInvertColors accessible={false} />
         </View>
       </SafeAreaView>

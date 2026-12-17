@@ -3,7 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, TouchableOpa
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../../components/HelixaText';
 import { Reveal } from '../../components/motion';
 import { CheckinRow, HeaderIcon, LevelBanner, ScreenHeader } from '../../components/postpartum/parts';
@@ -143,7 +143,7 @@ export default function PostpartumStatusScreen() {
         {/* Baby image with week bubbles */}
         <Reveal index={3}>
           <View style={styles.hero}>
-            <Image source={require('../../assets/images/baby-feet.png')} style={StyleSheet.absoluteFill} contentFit="cover"
+            <Image source={require('../../assets/images/baby-feet.webp')} style={StyleSheet.absoluteFill} contentFit="cover"
               accessibilityLabel="Baby's feet under a blanket" />
             <View style={[styles.bubble, { left: 14, top: 14, backgroundColor: isDark ? 'rgba(21,23,27,0.9)' : 'rgba(255,255,255,0.92)' }]}>
               <HelixaText weight="bold" style={{ fontSize: 18, color: BRAND.pink }}>{completedWeeks}</HelixaText>

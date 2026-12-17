@@ -66,7 +66,7 @@ export const ActionModal = ({
             </View>
           ) : (
             <RNImage
-              source={require('../assets/images/confirm.png')}
+              source={require('../assets/images/confirm.webp')}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, width: '100%', height: 480 }}
               resizeMode="stretch"
             />

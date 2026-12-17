@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Image, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CalText } from '../../components/CalText';
@@ -44,7 +44,7 @@ function JourneyCard({ status, week, styles }: { status: PartnerDashboard['invit
   return (
     <PressableScale style={styles.journeyCard} onPress={open} accessibilityRole="button"
       accessibilityLabel={recovering ? 'Her recovery journey' : `Her fetal development, week ${week}`}>
-      <Image source={require('../../assets/images/partner-pregnant.png')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={require('../../assets/images/partner-pregnant.webp')} style={StyleSheet.absoluteFill} resizeMode="cover" />
       <LinearGradient colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.55)']} locations={[0.25, 0.95]} style={StyleSheet.absoluteFill} />
       <View style={styles.journeyTopic}>
         <View style={styles.journeyIconCircle}>
@@ -158,7 +158,7 @@ export default function PartnerHome() {
                       onPress={() => setSelected({ update: u, colors: cardColors })}
                       accessibilityRole="button"
                       accessibilityLabel={`Week ${u.week}: ${u.title}`}>
-                      <Image source={require('../../assets/images/partner-fetus.png')} style={styles.updateFetus} />
+                      <Image source={require('../../assets/images/partner-fetus.webp')} style={styles.updateFetus} />
                       <View style={[styles.updatePill, { backgroundColor: cardColors.pill }]}>
                         <HelixaText style={styles.updatePillText} weight="bold">Week {u.week}</HelixaText>
                       </View>

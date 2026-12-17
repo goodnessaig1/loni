@@ -12,7 +12,7 @@ export default function Index() {
     // nothing moves while the user is loaded.
     return (
       <View style={styles.splash}>
-        <Image source={require('../assets/splash-logo.png')} style={styles.logo} contentFit="contain" />
+        <Image source={require('../assets/splash-logo.webp')} style={styles.logo} contentFit="contain" />
       </View>
     );
   }

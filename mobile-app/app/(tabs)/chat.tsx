@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, TouchableOpacity, ScrollView, Dimensions, Image, ImageBackground, Animated } from 'react-native';
 
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../../components/HelixaText';
 import { useRouter, Tabs } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,10 +12,10 @@ import { PressableScale, Reveal, RevealList } from '../../components/motion';
 const { width } = Dimensions.get('window');
 
 const IMAGES = {
-  pregnancy: require('../../assets/images/pregnancy-support.png'),
-  recovery: require('../../assets/images/recovery-support.png'),
-  emotional: require('../../assets/images/emotional-support.png'),
-  emergency: require('../../assets/images/emergency-support.png'),
+  pregnancy: require('../../assets/images/pregnancy-support.webp'),
+  recovery: require('../../assets/images/recovery-support.webp'),
+  emotional: require('../../assets/images/emotional-support.webp'),
+  emergency: require('../../assets/images/emergency-support.webp'),
 } as const;
 
 import * as SecureStore from 'expo-secure-store';
@@ -97,7 +97,7 @@ export default function ChatScreen() {
     <>
       <Tabs.Screen options={{ tabBarStyle: { display: 'none' } }} />
       <ImageBackground
-        source={require('../../assets/images/chat.jpg')}
+        source={require('../../assets/images/chat.webp')}
         style={{ flex: 1 }}
         resizeMode="cover"
       >

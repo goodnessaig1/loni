@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
 import { PressableScale } from '../../components/motion';
@@ -24,25 +24,25 @@ const SLIDES: Slide[] = [
     key: 'urgent',
     title: ['We provide ', 'support', ' that moves with urgency.'],
     body: 'Request urgent transport, notify loved ones, and stay connected when every second matters.',
-    image: require('../../assets/images/onboarding/intro-urgent-support.jpg'),
+    image: require('../../assets/images/onboarding/intro-urgent-support.webp'),
   },
   {
     key: 'nurse',
     title: ['Talk to a ', 'real', ' nurse anytime.'],
     body: 'Get calm, trusted support from trained maternal care nurses whenever you feel unsure or overwhelmed.',
-    image: require('../../assets/images/onboarding/intro-nurse.jpg'),
+    image: require('../../assets/images/onboarding/intro-nurse.webp'),
   },
   {
     key: 'recovery',
     title: ['Recovery support ', 'beyond', ' childbirth.'],
     body: 'Daily guidance, wellness check-ins, and simple recovery plans designed for new mothers.',
-    image: require('../../assets/images/onboarding/intro-recovery.jpg'),
+    image: require('../../assets/images/onboarding/intro-recovery.webp'),
   },
   {
     key: 'support-system',
     title: ['Your support ', 'system', ' stays connected.'],
     body: 'Partners and loved ones can stay informed, respond during emergencies, and support your recovery journey.',
-    image: require('../../assets/images/onboarding/intro-support-system.jpg'),
+    image: require('../../assets/images/onboarding/intro-support-system.webp'),
   },
 ];
 
@@ -116,7 +116,7 @@ export default function IntroScreen() {
 
       <View style={styles.footer}>
         <Image
-          source={require('../../assets/splash-logo.png')}
+          source={require('../../assets/splash-logo.webp')}
           style={styles.logo}
           contentFit="contain"
         />

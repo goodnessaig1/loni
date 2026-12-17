@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, ScrollView, StyleSheet, Image, ActivityIndicator, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -67,7 +67,7 @@ export default function PregnancyUpdatesScreen() {
 
           <Reveal index={2}>
             <View style={styles.hero}>
-              <Image source={require('../../assets/images/partner-pregnant.png')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              <Image source={require('../../assets/images/partner-pregnant.webp')} style={StyleSheet.absoluteFill} resizeMode="cover" />
               <LinearGradient colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.6)']} style={StyleSheet.absoluteFill} />
               <View style={styles.heroPill}>
                 <HelixaText style={styles.heroPillText} weight="bold">

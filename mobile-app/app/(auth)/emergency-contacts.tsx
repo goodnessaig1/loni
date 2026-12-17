@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { FieldArray, Formik, FormikErrors, FormikTouched } from 'formik';
 import Toast from 'react-native-toast-message';
 import { emergencyContactsApi } from '../../api/emergencyContacts';

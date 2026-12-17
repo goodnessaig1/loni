@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Marker, type MarkerDragStartEndEvent } from 'react-native-maps';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSmoothDriverPose } from '../../hooks/useSmoothDriverPose';
 import type { DriverFix, Pose } from '../../lib/driverMotion';
 import type { MapPoint } from '../../lib/geo';

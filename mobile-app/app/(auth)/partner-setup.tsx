@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Formik, type FormikHelpers } from 'formik';
 import * as Yup from 'yup';
 import { Button } from '../../components/Button';

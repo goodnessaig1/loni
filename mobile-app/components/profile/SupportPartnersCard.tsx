@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -10,7 +10,7 @@ export const SupportPartnersCard = ({ onPress }: { onPress?: () => void }) => {
   return (
     <TouchableOpacity style={[styles.card, { backgroundColor: colors.surface }]} onPress={onPress}>
       <Image 
-        source={isDark ? require('../../assets/images/support-dark.png') : require('../../assets/images/support.png')} 
+        source={isDark ? require('../../assets/images/support-dark.webp') : require('../../assets/images/support.webp')} 
         style={styles.bgImage}
         contentFit="cover"
       />

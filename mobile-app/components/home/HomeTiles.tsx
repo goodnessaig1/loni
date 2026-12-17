@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image, type ImageSource } from 'expo-image';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { HelixaText } from '../HelixaText';
 import { PressableScale } from '../motion';
 import { BRAND } from '../../lib/theme';

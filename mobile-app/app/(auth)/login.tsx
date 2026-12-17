@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Pressable, TextInput, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Formik } from 'formik';
 import * as Yup from 'yup';
 import { CalText } from '../../components/CalText';
@@ -10,6 +10,7 @@ import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
 import { KeyboardScrollView } from '../../components/KeyboardAvoid';
 import { useLogin } from '../../hooks/useAuth';
+import { getPostAuthRoute } from '../../lib/postAuthRoute';
 import { useTheme } from '../../context/ThemeContext';
 import type { Palette } from '../../lib/theme';
 import { Reveal } from '../../components/motion';
@@ -30,15 +31,15 @@ export default function LoginScreen() {
 
   const handleLogin = async (values: any, { setSubmitting, setFieldError }: any) => {
     try {
-      await loginUser({
+      const me = await loginUser({
         email: values.email.trim().toLowerCase(),
         password: values.password,
         remember,
       });
-      // POST /auth/login returns only a token; the signed-in user (fetched by AuthContext.loginUser) is in
-      // context now, and the root index sends mothers to the tabs, support partners to their home and
-      // nurse/driver/admin accounts to "use LONI Care" (lib/postAuthRoute.ts).
-      router.replace('/');
+      // Straight to this account's home: mothers to the tabs, support partners to theirs, nurse/driver/admin
+      // accounts to "use LONI Care" (lib/postAuthRoute.ts). Not router.replace('/'): inside this (auth) stack
+      // '/' is (auth)/index - the splash - which then showed the welcome screen as if signed out.
+      router.replace(getPostAuthRoute(me));
     } catch (error: any) {
       console.error('Login failed:', error.response?.data || error.message);
       setFieldError('email', error.message || 'Login failed');

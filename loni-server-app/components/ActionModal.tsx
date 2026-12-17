@@ -52,7 +52,7 @@ export const ActionModal = ({
         />
         <View style={{ width: '100%', backgroundColor: 'white', borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 0, paddingBottom: 40, alignItems: 'center', overflow: 'hidden' }}>
           <RNImage 
-            source={require('../assets/images/confirm.png')} 
+            source={require('../assets/images/confirm.webp')} 
             style={{ position: 'absolute', top: 0, left: 0, right: 0, width: '100%', height: 480 }} 
             resizeMode="stretch" 
           />

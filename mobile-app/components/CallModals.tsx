@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, SafeAreaView, Image as RNImage, AppState, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
-import { Feather, MaterialIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { StatusBar } from 'expo-status-bar';
 import { useCallStore } from '../store/callStore';
 import { useCallUiStore } from '../store/callUiStore';
@@ -260,7 +261,7 @@ export const CallModals = () => {
           <ActiveCallScreen
             media={agora ? 'agora' : 'livekit'}
             fallbackName={kind === 'ride' ? 'Your driver' : 'Your nurse'}
-            fallbackBackground={require('../assets/images/nurse-img.png')}
+            fallbackBackground={require('../assets/images/nurse-img.webp')}
             subtitle={remoteParticipant?.hospital_affiliation ? { icon: 'briefcase', label: remoteParticipant.hospital_affiliation } : null}
             onEnd={handleCancel}
           />
@@ -357,7 +358,7 @@ export const CallModals = () => {
       kind === 'ride' ? 'Calling your driver...' : 'Searching for available nurse...';
     content = (
       <View style={styles.container}>
-        <RNImage source={require('../assets/images/talk-to-nurse.png')} style={styles.bgImage} resizeMode="cover" />
+        <RNImage source={require('../assets/images/talk-to-nurse.webp')} style={styles.bgImage} resizeMode="cover" />
         <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill}>
           <SafeAreaView style={styles.outgoingSafeArea}>
             <View style={styles.header}>

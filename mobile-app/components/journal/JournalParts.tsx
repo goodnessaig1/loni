@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { Platform, TextStyle, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as SecureStore from 'expo-secure-store';
 import type { JournalStyle } from '../../api/maternal';
 import type { Palette } from '../../lib/theme';

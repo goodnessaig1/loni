@@ -3,7 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
 import { PressableScale, Reveal } from '../../components/motion';
@@ -23,7 +23,7 @@ export default function WelcomeScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <Reveal index={0} style={styles.header}>
         <Image
-          source={require('../../assets/splash-logo.png')}
+          source={require('../../assets/splash-logo.webp')}
           style={styles.logo}
           contentFit="contain"
           accessibilityLabel="LONI"
@@ -61,7 +61,7 @@ export default function WelcomeScreen() {
 
       <Reveal index={3} style={styles.imageWrap}>
         <Image
-          source={require('../../assets/images/onboarding-lady.jpg')}
+          source={require('../../assets/images/onboarding-lady.webp')}
           style={styles.image}
           contentFit="cover"
           contentPosition="left"

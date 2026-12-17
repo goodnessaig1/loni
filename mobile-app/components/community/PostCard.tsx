@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Alert, Animated, Pressable, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../Avatar';
 import { HelixaText } from '../HelixaText';
 import { CommentIcon, HeartIcon } from './CommunityIcons';

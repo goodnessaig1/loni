@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -74,7 +74,7 @@ export default function HomeTab() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 30 }}>
           <TouchableOpacity onPress={() => router.push('/(tabs)/profile')} accessibilityRole="button" accessibilityLabel="Your profile">
             <Image
-              source={user?.profilePicture ? { uri: cdnImage(user.profilePicture, 52) } : require('../../assets/images/default-avatar.png')}
+              source={user?.profilePicture ? { uri: cdnImage(user.profilePicture, 52) } : require('../../assets/images/default-avatar.webp')}
               style={{ width: 52, height: 52, borderRadius: 26 }}
               contentFit="cover"
             />
@@ -130,7 +130,7 @@ export default function HomeTab() {
           <View style={{ flexDirection: 'row', gap: 16 }}>
             <View style={{ flex: 1, gap: 16 }}>
               <JournalTile onPress={() => router.push('/journal')} />
-              <Tile title="Recovery Plan" color={BRAND.recoveryPink} art={require('../../assets/images/plan.svg')} onPress={() => router.push('/recovery')} />
+              <Tile title="Recovery Plan" color={BRAND.recoveryPink} art={require('../../assets/images/plan.webp')} onPress={() => router.push('/recovery')} />
             </View>
             <View style={{ flex: 1 }}>
               <NurseTile tall onPress={talkToNurse} />

@@ -22,9 +22,14 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  const token = await SecureStore.getItemAsync('userToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  // A request that brings its own token keeps it: sign-in and sign-up load the new account with the token
+  // they were just given, before it is stored. Overwriting it with a stored token (another account's, or an
+  // expired one still on the phone) made sign-in fail with 401.
+  if (!config.headers.Authorization) {
+    const token = await SecureStore.getItemAsync('userToken');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   // Photos and documents over mobile data can take a while.
   if (typeof FormData !== 'undefined' && config.data instanceof FormData) {

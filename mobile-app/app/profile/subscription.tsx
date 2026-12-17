@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CancelPrompt } from '../../components/subscription/CancelPrompt';
 import { ActivityIndicator, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import Toast from 'react-native-toast-message';
 import { SubScreen } from '../../components/profile/SubScreen';
 import { HelixaText } from '../../components/HelixaText';

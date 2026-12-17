@@ -1,7 +1,8 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { HelixaText } from '../HelixaText';
 import { usePlans } from '../../hooks/useSubscription';
 

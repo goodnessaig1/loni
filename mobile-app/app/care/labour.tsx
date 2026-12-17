@@ -1,6 +1,6 @@
 import React from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import { HelixaText } from '../../components/HelixaText';
 import { CareScreen, StageBanner } from '../../components/care/CareParts';

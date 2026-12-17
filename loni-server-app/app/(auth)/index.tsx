@@ -33,7 +33,7 @@ export default function WelcomeScreen() {
 
       <View style={styles.header}>
         <Reveal index={0}>
-          <Image source={require('../../assets/images/welcome/loni-logo.png')} style={styles.logo} contentFit="contain" />
+          <Image source={require('../../assets/images/welcome/loni-logo.webp')} style={styles.logo} contentFit="contain" />
         </Reveal>
         <Reveal index={1}>
           <CalText style={styles.heading}>Support mothers through every urgent moment.</CalText>
@@ -46,14 +46,14 @@ export default function WelcomeScreen() {
             <View style={[styles.stage, { transform: [{ scale: stageScale }] }]}>
               <View style={[styles.card, styles.motherCard]}>
                 <Image
-                  source={require('../../assets/images/welcome/mother-blossoms.png')}
+                  source={require('../../assets/images/welcome/mother-blossoms.webp')}
                   style={styles.cardImage}
                   contentFit="contain"
                 />
               </View>
               <View style={[styles.card, styles.nurseCard]}>
                 <Image
-                  source={require('../../assets/images/welcome/nurse-on-phone.png')}
+                  source={require('../../assets/images/welcome/nurse-on-phone.webp')}
                   style={styles.cardImage}
                   contentFit="cover"
                 />

@@ -93,7 +93,7 @@ export default function BirthRecordScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg, padding: 20, justifyContent: 'center' }} edges={['top', 'bottom']}>
         <Reveal index={0} style={{ alignItems: 'center' }}>
-          <Image source={require('../../assets/images/baby-feet.png')} style={{ width: 220, height: 122, borderRadius: 20 }} contentFit="cover" accessible={false} />
+          <Image source={require('../../assets/images/baby-feet.webp')} style={{ width: 220, height: 122, borderRadius: 20 }} contentFit="cover" accessible={false} />
           <HelixaText weight="bold" style={{ fontSize: 24, color: colors.text, textAlign: 'center', marginTop: 24 }}>Welcome, little one 💜</HelixaText>
           <HelixaText style={{ fontSize: 15, color: colors.textSecondary, textAlign: 'center', marginTop: 8, lineHeight: 22 }}>
             Your baby&apos;s arrival is recorded. LONI now supports your recovery and your newborn.

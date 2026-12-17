@@ -5,7 +5,7 @@ import * as Yup from 'yup';
 import { HelixaText } from '../HelixaText';
 import { ModalKeyboardAvoid } from '../KeyboardAvoid';
 import { useTheme } from '../../context/ThemeContext';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useChangePassword } from '../../hooks/useAuth';
 import Toast from 'react-native-toast-message';
 

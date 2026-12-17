@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../HelixaText';
 import { PressableScale } from '../motion';
 import { BRAND } from '../../lib/theme';
@@ -30,7 +30,7 @@ export function PregnantHero({ week, size, edd, onPress }: { week: number; size:
     <PressableScale onPress={onPress} style={styles.card} accessibilityRole="button"
       accessibilityLabel={`Week ${week}. Your baby is about the size of ${article(size)} ${size}. View details`}>
       <LinearGradient colors={['#E2479C', BRAND.pink]} style={StyleSheet.absoluteFill} />
-      <Image source={require('../../assets/images/baby-feet.png')} style={styles.art} contentFit="cover" />
+      <Image source={require('../../assets/images/baby-feet.webp')} style={styles.art} contentFit="cover" />
       <LinearGradient colors={['rgba(214,45,136,0.95)', 'rgba(214,45,136,0.55)', 'rgba(214,45,136,0)']}
         start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
       <Chip icon="📅">Your baby this week</Chip>
@@ -61,7 +61,7 @@ export function PostpartumHero({ day, weeks, onPress }: { day: number; weeks: nu
     <PressableScale onPress={onPress} style={styles.card} accessibilityRole="button"
       accessibilityLabel={`You're in the postpartum journey. Day ${day}. View details`}>
       <LinearGradient colors={['#E2479C', BRAND.pink]} style={StyleSheet.absoluteFill} />
-      <Image source={require('../../assets/images/baby-feet.png')} style={styles.art} contentFit="cover" />
+      <Image source={require('../../assets/images/baby-feet.webp')} style={styles.art} contentFit="cover" />
       <LinearGradient colors={['rgba(214,45,136,0.95)', 'rgba(214,45,136,0.55)', 'rgba(214,45,136,0)']}
         start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
       <Chip>Your baby this week</Chip>

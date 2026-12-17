@@ -81,7 +81,7 @@ export function BrandSplash({ onFinish }: Props) {
         ]}>
         <Animated.View style={logoStyle}>
           <Image
-            source={require('../../assets/splash-logo.png')}
+            source={require('../../assets/splash-logo.webp')}
             style={{ width: circle * 0.62, height: circle * 0.5 }}
             contentFit="contain"
           />

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, ScrollView, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
 import { Reveal } from '../../components/motion';
@@ -68,7 +68,7 @@ export default function PartnerBabyScreen() {
 
                 <Reveal index={2}>
                   <View style={styles.hero}>
-                    <Image source={require('../../assets/images/partner-fetus.png')} style={styles.fetus} resizeMode="contain" />
+                    <Image source={require('../../assets/images/partner-fetus.webp')} style={styles.fetus} resizeMode="contain" />
                     <View style={[styles.sticky, styles.stickyLeft]}>
                       <CalText style={styles.stickyNumber}>{String(w).padStart(2, '0')}</CalText>
                       <HelixaText style={styles.stickyLabel} weight="bold">Completed Week</HelixaText>

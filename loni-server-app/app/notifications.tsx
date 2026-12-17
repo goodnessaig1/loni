@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { formatDistanceToNow } from 'date-fns';
 import { CalText } from '../components/CalText';
 import { HelixaText } from '../components/HelixaText';

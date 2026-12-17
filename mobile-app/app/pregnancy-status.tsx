@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { HelixaText } from '../components/HelixaText';
 import { ActionModal } from '../components/ActionModal';
 import { Sheet } from '../components/maternal/Sheet';
@@ -145,7 +145,7 @@ export default function YourBabyScreen() {
         <Reveal index={1}>
           <View style={styles.hero}>
             <LinearGradient colors={isDark ? ['#2B1424', '#15171B'] : ['#FDE1EE', '#FFF6FA']} style={[StyleSheet.absoluteFill, { borderRadius: 140 }]} />
-            <Image source={require('../assets/images/pregnancy-support.png')} style={{ width: 200, height: 230 }} contentFit="contain" accessible={false} />
+            <Image source={require('../assets/images/pregnancy-support.webp')} style={{ width: 200, height: 230 }} contentFit="contain" accessible={false} />
             <View style={[styles.bubble, { left: 0, top: 30, backgroundColor: isDark ? '#3A2A10' : '#FFF4D6' }]}>
               <HelixaText weight="bold" style={{ fontSize: 18, color: isDark ? '#FFFFFF' : '#1B1B1F' }}>{pad(week)}</HelixaText>
               <HelixaText style={{ fontSize: 11, color: isDark ? '#E5E7EB' : '#4B4B52' }}>Completed Week</HelixaText>
@@ -240,7 +240,7 @@ export default function YourBabyScreen() {
         onClose={() => setConfirmBirth(false)}
         title="I've given birth"
         description="This switches your app to postpartum. Are you sure you want to continue?"
-        icon={<Image source={require('../assets/images/baby-feet.png')} style={{ width: 120, height: 80, borderRadius: 16 }} contentFit="cover" />}
+        icon={<Image source={require('../assets/images/baby-feet.webp')} style={{ width: 120, height: 80, borderRadius: 16 }} contentFit="cover" />}
         primaryButtonText="Confirm"
         onPrimaryPress={() => { setConfirmBirth(false); router.push('/pregnancy/congratulations'); }}
         secondaryButtonText="Cancel"

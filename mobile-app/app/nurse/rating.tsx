@@ -64,7 +64,7 @@ export default function NurseRatingScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <Image
-        source={require('../../assets/images/rating-bg.png')}
+        source={require('../../assets/images/rating-bg.webp')}
         style={styles.bgImage}
         contentFit="cover"
       />
@@ -86,7 +86,7 @@ export default function NurseRatingScreen() {
 
           <View style={styles.avatarWrapper}>
             <Image 
-              source={avatar ? { uri: avatar } : require('../../assets/images/nurse-img.png')} 
+              source={avatar ? { uri: avatar } : require('../../assets/images/nurse-img.webp')} 
               style={styles.avatarImage} 
               contentFit="cover"
             />

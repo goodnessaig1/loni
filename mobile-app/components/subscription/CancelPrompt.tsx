@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { View } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { ActionModal } from '../ActionModal';
 import { HelixaText } from '../HelixaText';
 import { usePlans } from '../../hooks/useSubscription';
@@ -40,7 +41,7 @@ export const CancelPrompt = ({ visible, onClose, onContinue }: Props) => {
       onSecondaryPress={onClose}
       icon={
         step === 1 ? (
-          <Image source={require('../../assets/images/iconn.png')} style={{ width: 120, height: 120 }} contentFit="contain" />
+          <Image source={require('../../assets/images/iconn.webp')} style={{ width: 120, height: 120 }} contentFit="contain" />
         ) : (
           <View className="w-24 h-24 bg-[#D62D88] rounded-[32px] items-center justify-center shadow-md shadow-pink-200">
             <MaterialCommunityIcons name="robot-outline" size={56} color="#FFF" />

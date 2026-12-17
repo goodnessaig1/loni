@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { HelixaText } from '../../components/HelixaText';
 import { Button } from '../../components/Button';
@@ -36,7 +36,7 @@ export default function CongratulationsScreen() {
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <Reveal index={0}>
           <View style={styles.photo}>
-            <Image source={require('../../assets/images/baby-feet.png')} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
+            <Image source={require('../../assets/images/baby-feet.webp')} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
             <HelixaText style={styles.party}>🎉</HelixaText>
           </View>
         </Reveal>

@@ -2,7 +2,7 @@ import React from 'react';
 import { ImageSourcePropType, Image as RNImage, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalParticipant, useParticipant, useRemoteParticipants, useTrackVolume } from '@livekit/react-native';
 import { LocalAudioTrack, Participant, RemoteAudioTrack, Track } from 'livekit-client';
