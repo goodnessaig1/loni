@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { mediaFromResponse } from '../lib/callMedia';
 import { useShallow } from 'zustand/react/shallow';
 import { Alert } from 'react-native';
 import { useCallStore } from '../store/callStore';
@@ -61,8 +62,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${incomingCallId}/accept`).finally(() => answering.delete(incomingCallId));
       setConnecting({
         callId: incomingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       // Once accepted, we can remove it from incoming requests list if we want, 
@@ -93,8 +93,7 @@ export const useCall = () => {
       const response = await apiClient.post(`/calls/${existingCallId}/join`);
       setConnecting({
         callId: existingCallId,
-        roomToken: response.data.token,
-        livekitUrl: response.data.livekit_url,
+        ...mediaFromResponse(response.data),
         remote: toParticipant(response.data.participant),
       });
       return response.data;

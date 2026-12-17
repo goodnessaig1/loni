@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     # never has to hardcode it.
     LIVEKIT_PUBLIC_URL: str = ""
 
+    # --- Call media provider ---
+    # Which service carries the audio of a call: "agora" (the default) or "livekit". The rest of the
+    # call system (ringing, accept, history, push) is the same for both; only the room/token differs.
+    CALL_PROVIDER: str = "agora"
+    # Agora project credentials (Agora Console > Projects). The App ID is public (it goes to the
+    # apps); the App Certificate signs tokens and must stay on the server.
+    AGORA_APP_ID: str = ""
+    AGORA_APP_CERTIFICATE: str = ""
+
     # --- APNs VoIP (PushKit) ---
     # Issue 4's hard requirement: FCM/APNs "remote-notification" pushes are
     # NOT guaranteed to wake a fully force-quit iOS app - Apple only

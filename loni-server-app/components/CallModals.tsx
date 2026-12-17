@@ -20,6 +20,7 @@ import { callSoundsEnabled } from '../lib/localPrefs';
 import { cdnImage } from '../lib/cdnImage';
 import { ROOM_OPTIONS } from '../lib/roomOptions';
 import { CallRoomLifecycle } from '../hooks/useCallRoomLifecycle';
+import { AgoraCallSession } from '../lib/agoraCall';
 import { ActiveCallScreen } from './call/ActiveCallScreen';
 import { FloatingCallPill } from './call/FloatingCallPill';
 import { MicPermissionSheet } from './call/MicPermissionSheet';
@@ -51,6 +52,10 @@ export const CallModals = () => {
   const callId = useCallStore((s) => s.callId);
   const roomToken = useCallStore((s) => s.roomToken);
   const livekitUrl = useCallStore((s) => s.livekitUrl);
+  const agora = useCallStore((s) => s.agora);
+  // Agora (the default) or LiveKit, as the server said when the call was answered.
+  const hasMedia = !!agora || !!livekitUrl;
+  const usesAgora = !!agora;
   const endCall = useCallStore((s) => s.endCall);
   const { acceptCall, rejectCall, hangupCall } = useCall();
   const [audioSessionReady, setAudioSessionReady] = useState(false);
@@ -143,11 +148,11 @@ export const CallModals = () => {
       return;
     }
     let cancelled = false;
-    startCallAudioSession().then((ok) => {
+    startCallAudioSession(usesAgora ? 'agora' : 'livekit').then((ok) => {
       if (!cancelled) setAudioSessionReady(ok);
     });
     return () => { cancelled = true; };
-  }, [isActive, roomToken]);
+  }, [isActive, roomToken, usesAgora]);
 
   useEffect(() => {
     if (!isActive) stopCallAudioSession();
@@ -177,7 +182,7 @@ export const CallModals = () => {
   };
 
   const incomingScreen = visible && isIncoming && !isActive && !!callId;
-  const roomReady = isActive && !!roomToken && !!livekitUrl && audioSessionReady && !connectTimedOut;
+  const roomReady = isActive && !!roomToken && hasMedia && audioSessionReady && !connectTimedOut;
 
   const hasTrimester = remoteParticipant?.trimester || remoteParticipant?.pregnancy_week;
   const trimesterLabel = hasTrimester
@@ -190,9 +195,7 @@ export const CallModals = () => {
   // invisible layer over the app, so a nurse who answered saw her dashboard and no call screen. The
   // room waits until the pre-room Modal ("Preparing Audio...") has gone.
   const roomModalVisible = roomReady && !minimised && !(Platform.OS === 'ios' && preRoomOnScreen);
-  const room = roomReady ? (
-    <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
-      <CallRoomLifecycle />
+  const callScreen = (
       <Modal
         visible={roomModalVisible}
         animationType="slide"
@@ -207,6 +210,7 @@ export const CallModals = () => {
         }}
       >
         <ActiveCallScreen
+          media={agora ? 'agora' : 'livekit'}
           fallbackName="A mother"
           subtitle={hasTrimester
             ? { icon: 'heart', label: trimesterLabel }
@@ -215,8 +219,18 @@ export const CallModals = () => {
           onEnd={handleEnd}
         />
       </Modal>
+  );
+  const room = !roomReady ? null : agora ? (callId == null ? null : (
+    <>
+      <AgoraCallSession callId={callId} token={roomToken!} media={agora} />
+      {callScreen}
+    </>
+  )) : (
+    <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
+      <CallRoomLifecycle />
+      {callScreen}
     </LiveKitRoom>
-  ) : null;
+  );
 
   // ---- Everything before the room (ringing, connecting, problems). ----
   let content: React.ReactNode = null;
@@ -280,7 +294,7 @@ export const CallModals = () => {
         </TouchableOpacity>
       </View>
     );
-  } else if (isActive && roomToken && !livekitUrl) {
+  } else if (isActive && roomToken && !hasMedia) {
     content = (
       <View style={styles.centerContent}>
         <Text style={styles.title}>Call Failed</Text>

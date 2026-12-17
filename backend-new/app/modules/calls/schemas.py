@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
 from app.modules.calls.models import CallStatusEnum, ParticipantRoleEnum
 
@@ -68,8 +68,14 @@ class CallResponse(BaseModel):
 class CallActionResponse(BaseModel):
     success: bool
     message: str
+    # Which service carries the audio ("agora" or "livekit") and the token for it.
+    provider: Optional[str] = None
     token: Optional[str] = None
     livekit_url: Optional[str] = None
+    # Agora only: the project's App ID, this person's uid in the channel, and the channel name.
+    agora_app_id: Optional[str] = None
+    agora_uid: Optional[int] = None
+    channel: Optional[str] = None
     call: Optional[CallResponse] = None
     # The *other* participant's info (Issue 6, Issue 7) - who to display
     # depends on who's asking, so this is resolved server-side per request
@@ -85,6 +91,15 @@ class CallClientReport(BaseModel):
     detail: Optional[str] = Field(default=None, max_length=500)
     platform: Optional[str] = Field(default=None, max_length=20)
     app_version: Optional[str] = Field(default=None, max_length=40)
+
+
+class CallMediaEvent(BaseModel):
+    """What a phone sees in an Agora channel (the server's only view of it - Agora has no webhooks
+    configured here):
+    - both_in: this phone and the other person are both in the channel;
+    - peer_left: the other person dropped out of the channel;
+    - alive: heartbeat while this phone is in the channel."""
+    event: Literal["both_in", "peer_left", "alive"]
 
 
 class CallHistoryFilter(BaseModel):

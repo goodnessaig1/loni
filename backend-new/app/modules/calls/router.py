@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import inspect
 
@@ -6,12 +8,21 @@ from app.core.database import get_db
 from app.api.deps import get_current_user
 from app.core.ratelimit import limit
 from app.modules.users.models import User
-from app.modules.calls.schemas import CallRequest, CallResponse, CallActionResponse, CallRatingRequest, CallHistoryFilter, CallStatsResponse, CallClientReport
+from app.modules.calls.schemas import CallRequest, CallResponse, CallActionResponse, CallRatingRequest, CallHistoryFilter, CallStatsResponse, CallClientReport, CallMediaEvent
 from app.modules.calls.services.call_service import CallService, _participant_info
-from app.modules.calls.services.livekit_service import LiveKitService
+from app.modules.calls.services import media
 from app.modules.calls.services.call_stats import get_user_call_stats
 
 router = APIRouter()
+
+def _media_credentials(call, user: User) -> dict:
+    """Token and connection details for this person's app, for whichever provider carries calls."""
+    try:
+        return media.credentials(call, str(user.id), user.name or "Participant")
+    except (media.MediaConfigError, ValueError) as e:
+        logging.getLogger("calls").error("Cannot issue call media credentials: %s", e)
+        raise HTTPException(status_code=503, detail="Calls are not available right now. Please try again later.")
+
 
 def map_call_response(call) -> dict:
     call_dict = {
@@ -73,17 +84,10 @@ async def accept_call(
     """
     call, caller_info = await CallService.accept_call(db, call_id, str(current_user.id))
 
-    token = LiveKitService.create_token(
-        room_name=call.room_name,
-        participant_identity=str(current_user.id),
-        participant_name=current_user.name or "Participant"
-    )
-
     return CallActionResponse(
         success=True,
         message="Call accepted",
-        token=token,
-        livekit_url=LiveKitService.get_public_url(),
+        **_media_credentials(call, current_user),
         call=map_call_response(call),
         participant=caller_info,
     )
@@ -104,17 +108,10 @@ async def join_call(
     """
     call, other_info = await CallService.join_call(db, call_id, str(current_user.id))
 
-    token = LiveKitService.create_token(
-        room_name=call.room_name,
-        participant_identity=str(current_user.id),
-        participant_name=current_user.name or "Participant"
-    )
-
     return CallActionResponse(
         success=True,
         message="Token generated",
-        token=token,
-        livekit_url=LiveKitService.get_public_url(),
+        **_media_credentials(call, current_user),
         call=map_call_response(call),
         participant=other_info,
     )
@@ -190,6 +187,18 @@ async def client_report(
     so a failed call can be reconstructed end to end."""
     await CallService.record_client_report(db, call_id, str(current_user.id), report)
     return {"success": True}
+
+
+@router.post("/{call_id}/media", dependencies=[Depends(limit("calls.media", 30, 60))])
+async def media_event(
+    call_id: int,
+    body: CallMediaEvent,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Agora calls: the phone's view of the channel (both in / the other dropped out / heartbeat).
+    See CallService.media_presence."""
+    return await CallService.media_presence(db, call_id, str(current_user.id), body.event)
 
 
 @router.get("/{call_id}/state")

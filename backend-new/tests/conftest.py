@@ -83,6 +83,14 @@ def _no_redis(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _livekit_calls_by_default(monkeypatch):
+    """The call tests written for LiveKit (rooms, webhooks) run against LiveKit whatever the .env
+    says; tests/test_calls_agora.py switches to Agora itself."""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "CALL_PROVIDER", "livekit")
+
+
+@pytest.fixture(autouse=True)
 def _no_push(monkeypatch):
     """Pushes go through Firebase/Mongo; the tests only care that the service is asked to send one."""
     sent = []

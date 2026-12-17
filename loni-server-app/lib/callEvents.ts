@@ -15,6 +15,7 @@
  * or a flicker back to a stale screen.
  */
 import { apiClient } from '../api/client';
+import { mediaFromResponse } from './callMedia';
 import { useCallStore, ParticipantInfo } from '../store/callStore';
 import { reportConnected, reportCallEnded, displayIncomingCall } from './callKeepService';
 
@@ -66,8 +67,7 @@ export async function acceptCallDirect(callId: number) {
   }
   useCallStore.getState().setConnecting({
     callId,
-    roomToken: res.data.token,
-    livekitUrl: res.data.livekit_url,
+    ...mediaFromResponse(res.data),
     remote: toParticipant(res.data.participant),
   });
   return res.data;
@@ -126,8 +126,7 @@ export async function applyServerCallEvent(type: string, data: any) {
           const res = await apiClient.post(`/calls/${callId}/join`);
           store.setConnecting({
             callId,
-            roomToken: res.data.token,
-            livekitUrl: res.data.livekit_url,
+            ...mediaFromResponse(res.data),
             remote: toParticipant(res.data.participant) ?? toParticipant(data.receiver),
           });
         } catch (e) {

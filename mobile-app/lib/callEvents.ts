@@ -15,6 +15,7 @@
  * or a flicker back to a stale screen.
  */
 import { apiClient } from '../api/client';
+import { mediaFromResponse } from './callMedia';
 import { useCallStore, ParticipantInfo, isFinished } from '../store/callStore';
 import { reportConnected, reportCallEnded } from './callKeepService';
 import { reportCallProblem } from './callReport';
@@ -113,8 +114,7 @@ export async function applyServerCallEvent(type: string, data: any) {
         if (useCallStore.getState().callId !== callId) return; // she hung up meanwhile
         store.setConnecting({
           callId,
-          roomToken: res.data.token,
-          livekitUrl: res.data.livekit_url,
+          ...mediaFromResponse(res.data),
           remote: toParticipant(res.data.participant) ?? toParticipant(data.receiver),
         });
       } catch (e) {

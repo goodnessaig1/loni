@@ -18,6 +18,7 @@ import { reportCallProblem } from '../lib/callReport';
 import { useRideStore } from '../store/rideStore';
 import { cdnImage } from '../lib/cdnImage';
 import { CallRoomLifecycle } from '../hooks/useCallRoomLifecycle';
+import { AgoraCallSession } from '../lib/agoraCall';
 import { ActiveCallScreen } from './call/ActiveCallScreen';
 import { FloatingCallPill } from './call/FloatingCallPill';
 import { MicPermissionSheet } from './call/MicPermissionSheet';
@@ -51,6 +52,10 @@ export const CallModals = () => {
   const callId = useCallStore((s) => s.callId);
   const roomToken = useCallStore((s) => s.roomToken);
   const livekitUrl = useCallStore((s) => s.livekitUrl);
+  const agora = useCallStore((s) => s.agora);
+  // Agora (the default) or LiveKit, as the server said when the call was answered.
+  const hasMedia = !!agora || !!livekitUrl;
+  const usesAgora = !!agora;
   const remoteParticipant = useCallStore((s) => s.remoteParticipant);
   const callerName = useCallStore((s) => s.callerName);
   const kind = useCallStore((s) => s.kind);
@@ -176,11 +181,11 @@ export const CallModals = () => {
       return;
     }
     let cancelled = false;
-    startCallAudioSession().then((ok) => {
+    startCallAudioSession(usesAgora ? 'agora' : 'livekit').then((ok) => {
       if (!cancelled) setAudioSessionReady(ok);
     });
     return () => { cancelled = true; };
-  }, [isActive, roomToken]);
+  }, [isActive, roomToken, usesAgora]);
 
   useEffect(() => {
     if (!isActive) stopCallAudioSession();
@@ -228,7 +233,7 @@ export const CallModals = () => {
   const incomingScreen = visible && isIncoming && !isActive && !!callId;
   // While an emergency ride is live the ride card shows the call; an incoming call still takes the screen.
   const compact = rideLive && !incomingScreen;
-  const roomReady = isActive && !!roomToken && !!livekitUrl && audioSessionReady && !connectTimedOut;
+  const roomReady = isActive && !!roomToken && hasMedia && audioSessionReady && !connectTimedOut;
 
   // ---- The room: mounted ONCE per call, whatever is on screen. ----
   // Full screen, minimised and the ride card are views of the same <LiveKitRoom>, so switching
@@ -238,10 +243,7 @@ export const CallModals = () => {
   // invisible layer over the app, so the call screen never appeared. The room waits until the
   // pre-room Modal ("Preparing Audio...") has gone.
   const roomModalVisible = roomReady && !compact && !minimised && !(Platform.OS === 'ios' && preRoomOnScreen);
-  const room = roomReady ? (
-    <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
-      <CallRoomLifecycle />
-      {!compact && (
+  const callScreen = !compact && (
         <Modal
           visible={roomModalVisible}
           animationType="slide"
@@ -256,15 +258,25 @@ export const CallModals = () => {
           }}
         >
           <ActiveCallScreen
+            media={agora ? 'agora' : 'livekit'}
             fallbackName={kind === 'ride' ? 'Your driver' : 'Your nurse'}
             fallbackBackground={require('../assets/images/nurse-img.png')}
             subtitle={remoteParticipant?.hospital_affiliation ? { icon: 'briefcase', label: remoteParticipant.hospital_affiliation } : null}
             onEnd={handleCancel}
           />
         </Modal>
-      )}
+  );
+  const room = !roomReady ? null : agora ? (callId == null ? null : (
+    <>
+      <AgoraCallSession callId={callId} token={roomToken!} media={agora} />
+      {callScreen}
+    </>
+  )) : (
+    <LiveKitRoom serverUrl={livekitUrl!} token={roomToken!} connect audio={false} video={false} options={ROOM_OPTIONS}>
+      <CallRoomLifecycle />
+      {callScreen}
     </LiveKitRoom>
-  ) : null;
+  );
 
   // ---- Everything before the room (ringing, connecting, problems). ----
   let content: React.ReactNode = null;
@@ -310,7 +322,7 @@ export const CallModals = () => {
     );
   } else if (compact) {
     content = null; // ringing / connecting: the ride card shows it
-  } else if (isActive && roomToken && !livekitUrl) {
+  } else if (isActive && roomToken && !hasMedia) {
     content = (
       <View style={styles.centerContent}>
         <Text style={styles.title}>Call Failed</Text>

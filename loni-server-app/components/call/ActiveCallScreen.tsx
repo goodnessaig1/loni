@@ -12,15 +12,18 @@ import { useAudioRoute } from '../../hooks/useAudioRoute';
 import { useMicPermissionStatus } from '../../hooks/useMicPermissionStatus';
 import { formatCallDuration, useCallDuration } from '../../hooks/useCallDuration';
 import { toggleMicrophone } from '../../lib/activeRoom';
+import { useAgoraIndicators } from '../../lib/agoraCall';
+import type { CallProvider } from '../../lib/callMedia';
 import { cdnImage } from '../../lib/cdnImage';
 import { CALL_CONTROLS_HEIGHT, CallControls } from './CallControls';
 import { AudioRouteSheet } from './AudioRouteSheet';
 import { MicPermissionSheet } from './MicPermissionSheet';
 
 /**
- * The full-screen active call. Must be rendered inside <LiveKitRoom> (it reads the room for the
- * voice meter and the other person's mute state) but owns no connection logic - that is
- * useCallRoomLifecycle, mounted beside it - so it can be shown and hidden (minimised) freely.
+ * The full-screen active call. Owns no connection logic (that is useCallRoomLifecycle for LiveKit,
+ * AgoraCallSession for Agora, mounted beside it), so it can be shown and hidden (minimised) freely.
+ * The voice meter and the other person's mute state come from whichever SDK carries the call
+ * (`media`): a LiveKit call must render this inside <LiveKitRoom>.
  *
  * Small pieces that change often (timer, voice meter, status) are their own components so a tick
  * re-renders a line of text, not the screen.
@@ -31,6 +34,8 @@ import { MicPermissionSheet } from './MicPermissionSheet';
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
 interface Props {
+  /** Which SDK carries the call (default LiveKit). */
+  media?: CallProvider;
   /** Shown when the other person's name is not known yet. */
   fallbackName: string;
   subtitle?: { icon: FeatherName; label: string } | null;
@@ -92,12 +97,39 @@ function RemoteMutedBadgeFor({ participant }: { participant: Participant }) {
   );
 }
 
+function Bars({ vol }: { vol: number }) {
+  return (
+    <View style={styles.visualizer} importantForAccessibility="no-hide-descendants">
+      {[[40, 0.5], [60, 0.8], [90, 1.5], [60, 0.8], [40, 0.5]].map(([h, k], i) => (
+        <View key={i} style={[styles.bigBar, { height: h * (1 + vol * k) }]} />
+      ))}
+    </View>
+  );
+}
+
+function AgoraVoiceVisualizer() {
+  return <Bars vol={useAgoraIndicators((s) => s.voiceLevel)} />;
+}
+
+function MutedChip() {
+  return (
+    <View style={[styles.chip, styles.chipDanger]}>
+      <Feather name="mic-off" size={14} color="#FFF" style={{ marginRight: 6 }} />
+      <Text style={styles.chipText}>Muted</Text>
+    </View>
+  );
+}
+
+function AgoraRemoteMutedBadge() {
+  return useAgoraIndicators((s) => s.remoteMuted) ? <MutedChip /> : null;
+}
+
 function RemoteMutedBadge() {
   const remotes = useRemoteParticipants();
   return remotes[0] ? <RemoteMutedBadgeFor participant={remotes[0]} /> : null;
 }
 
-export function ActiveCallScreen({ fallbackName, subtitle, fallbackBackground, onEnd }: Props) {
+export function ActiveCallScreen({ media = 'livekit', fallbackName, subtitle, fallbackBackground, onEnd }: Props) {
   const insets = useSafeAreaInsets();
   const remote = useCallStore((s) => s.remoteParticipant);
   const micMuted = useCallStore((s) => s.micMuted);
@@ -144,14 +176,14 @@ export function ActiveCallScreen({ fallbackName, subtitle, fallbackBackground, o
         </View>
 
         <View style={styles.middle}>
-          <VoiceVisualizer />
+          {media === 'agora' ? <AgoraVoiceVisualizer /> : <VoiceVisualizer />}
         </View>
 
         <View style={styles.info}>
           <CallTimer />
           <Text style={styles.name} numberOfLines={2}>{name}</Text>
           <View style={styles.chips}>
-            <RemoteMutedBadge />
+            {media === 'agora' ? <AgoraRemoteMutedBadge /> : <RemoteMutedBadge />}
             {!!subtitle?.label && (
               <View style={styles.chip}>
                 <Feather name={subtitle.icon} size={14} color="#FFF" style={{ marginRight: 6 }} />

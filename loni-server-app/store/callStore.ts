@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { AgoraMedia } from '../lib/callMedia';
 
 /**
  * Issue 8 fix: previously this store only had three booleans
@@ -46,6 +47,8 @@ interface CallState {
   roomName: string | null;
   roomToken: string | null;
   livekitUrl: string | null;
+  /** Agora calls: where to join (null for a LiveKit call). */
+  agora: AgoraMedia | null;
   // Issue 6 / Issue 7: real participant info (name, trimester, pregnancy
   // week, hospital affiliation, profile picture), replacing the single
   // hardcoded "Mother"/"A Mother" string that used to be all the UI had.
@@ -81,8 +84,8 @@ interface CallState {
   setIncomingCall: (callId: number, roomName: string, remote: ParticipantInfo | null) => void;
   removeIncomingCall: (callId: number) => void;
   setOutgoingCall: (callId: number, roomName: string, remote?: ParticipantInfo | null) => void;
-  setAccepted: (payload: { roomToken?: string; livekitUrl?: string; remote?: ParticipantInfo | null }) => void;
-  setConnecting: (payload: { callId?: number; roomToken?: string; livekitUrl?: string; remote?: ParticipantInfo | null }) => void;
+  setAccepted: (payload: { roomToken?: string; livekitUrl?: string; agora?: AgoraMedia | null; remote?: ParticipantInfo | null }) => void;
+  setConnecting: (payload: { callId?: number; roomToken?: string; livekitUrl?: string; agora?: AgoraMedia | null; remote?: ParticipantInfo | null }) => void;
   setConnected: (connectedAtMs?: number) => void;
   setReconnecting: () => void;
   setConnectionQuality: (q: CallState['connectionQuality']) => void;
@@ -98,6 +101,7 @@ const initial = {
   roomName: null,
   roomToken: null,
   livekitUrl: null,
+  agora: null,
   remoteParticipant: null,
   connectionQuality: 'unknown' as const,
   connectedAt: null,
@@ -193,16 +197,17 @@ export const useCallStore = create<CallState>((set, get) => ({
     lastEventStatus: 'RINGING',
   }),
 
-  setAccepted: ({ roomToken, livekitUrl, remote }) => set((s) => ({
+  setAccepted: ({ roomToken, livekitUrl, agora, remote }) => set((s) => ({
     status: 'ACCEPTED',
     roomToken: roomToken ?? s.roomToken,
     livekitUrl: livekitUrl ?? s.livekitUrl,
+    agora: agora !== undefined ? agora : s.agora,
     remoteParticipant: remote ?? s.remoteParticipant,
     callerName: remote?.name ?? s.callerName,
     lastEventStatus: 'ACCEPTED',
   })),
 
-  setConnecting: ({ callId, roomToken, livekitUrl, remote }) => set((s) => ({
+  setConnecting: ({ callId, roomToken, livekitUrl, agora, remote }) => set((s) => ({
     status: 'CONNECTING',
     callId: callId ?? s.callId,
     isIncoming: false,
@@ -210,6 +215,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     isActive: true, // mounts <LiveKitRoom>; the "Connecting..." UI is shown until status becomes CONNECTED
     roomToken: roomToken ?? s.roomToken,
     livekitUrl: livekitUrl ?? s.livekitUrl,
+    agora: agora !== undefined ? agora : s.agora,
     remoteParticipant: remote ?? s.remoteParticipant,
     callerName: remote?.name ?? s.callerName,
     lastEventStatus: 'CONNECTING',

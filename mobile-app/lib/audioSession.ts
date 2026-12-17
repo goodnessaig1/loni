@@ -19,11 +19,24 @@ import { AudioSession } from '@livekit/react-native';
  * (`getAudioRoute`, added to @livekit/react-native by patches/@livekit+react-native+2.11.1.patch)
  * rather than trusting the last button pressed.
  *
+ * Agora calls (lib/agoraCall.ts): the Agora SDK owns the call audio itself (iOS AVAudioSession,
+ * Android audio mode and focus), so in 'agora' mode LiveKit's AudioSession is never started; this file
+ * still runs the proximity sensor, reads the OS route, and switches speaker/earpiece through the
+ * Agora engine (setAgoraSpeakerphone, registered by the Agora session while it runs).
+ *
  * Same file in mobile-app and loni-server-app - keep them identical.
  */
 
 const TAG = '[AudioSession]';
 let started = false;
+/** Which SDK owns the call audio while a call runs. */
+let owner: 'livekit' | 'agora' = 'livekit';
+/** Agora calls: turns the loudspeaker on/off through the Agora engine. */
+let agoraSpeakerphone: ((on: boolean) => void) | null = null;
+
+export function setAgoraSpeakerphone(fn: ((on: boolean) => void) | null) {
+  agoraSpeakerphone = fn;
+}
 
 export type AudioRouteKind = 'earpiece' | 'speaker' | 'bluetooth' | 'headset';
 
@@ -102,8 +115,18 @@ function stopProximity() {
   } catch { /* nothing to undo */ }
 }
 
-export async function startCallAudioSession(): Promise<boolean> {
+export async function startCallAudioSession(provider: 'livekit' | 'agora' = 'livekit'): Promise<boolean> {
   if (started) return true;
+  owner = provider;
+  if (provider === 'agora') {
+    // The Agora SDK configures and activates the call audio when it joins the channel.
+    currentOutput = 'earpiece';
+    started = true;
+    await getAudioRoute();
+    startProximity();
+    console.log(TAG, 'Audio Session left to Agora (platform=' + Platform.OS + ')');
+    return true;
+  }
   try {
     await AudioSession.configureAudio({
       android: {
@@ -139,12 +162,13 @@ export async function stopCallAudioSession(): Promise<void> {
   if (!started) return;
   try {
     stopProximity();
-    await AudioSession.stopAudioSession();
+    if (owner === 'livekit') await AudioSession.stopAudioSession();
     console.log(TAG, 'Audio Session Released');
   } catch (e) {
     console.error(TAG, 'Failed to stop audio session', e);
   } finally {
     started = false;
+    owner = 'livekit';
     currentOutput = 'earpiece';
   }
 }
@@ -152,6 +176,11 @@ export async function stopCallAudioSession(): Promise<void> {
 /** What is connected and what is playing, as the OS reports it. */
 export async function getAudioRoute(): Promise<AudioRouteState> {
   try {
+    if (owner === 'agora' && Platform.OS === 'android') {
+      // The LiveKit route module only knows its own audio session; with Agora, offer the two
+      // switches Agora controls (a connected headset or Bluetooth device is used automatically).
+      return { available: ['earpiece', 'speaker'], current: currentOutput };
+    }
     if (nativeRoute?.getAudioRoute) {
       const raw = await nativeRoute.getAudioRoute();
       const available = sortRoutes((raw?.available ?? []).filter(isRouteKind));
@@ -173,7 +202,14 @@ export async function getAudioRoute(): Promise<AudioRouteState> {
 
 export async function selectAudioRoute(kind: AudioRouteKind): Promise<void> {
   try {
-    if (Platform.OS === 'ios') {
+    if (owner === 'agora') {
+      // Agora switches between the loudspeaker and the "phone" route (earpiece, or the connected
+      // headset / Bluetooth device). On iOS a specific headset/Bluetooth port is then picked natively.
+      agoraSpeakerphone?.(kind === 'speaker');
+      if (Platform.OS === 'ios' && kind !== 'speaker' && nativeRoute?.selectAudioRoute) {
+        await nativeRoute.selectAudioRoute(kind);
+      }
+    } else if (Platform.OS === 'ios') {
       if (nativeRoute?.selectAudioRoute) await nativeRoute.selectAudioRoute(kind);
       else await AudioSession.selectAudioOutput(kind === 'speaker' ? 'force_speaker' : 'default');
     } else {
