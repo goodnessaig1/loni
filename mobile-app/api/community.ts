@@ -94,9 +94,9 @@ export const communityApi = {
   reportReasons: async (): Promise<ReportReason[]> =>
     unwrap<{ reasons: ReportReason[] }>(await apiClient.get('/community/report-reasons')).reasons,
 
-  /** Flags a post for the LONI team. Anonymous: the author never sees who reported. Returns the server's thank-you message. */
-  reportPost: async (postId: number, body: { reason: string; note?: string }): Promise<string> => {
-    const res = await apiClient.post(`/community/posts/${postId}/report`, body);
+  /** Flags a post or a chat message for the LONI team. Anonymous: the author never sees who reported. Returns the server's thank-you message. */
+  report: async (path: string, body: { reason: string; note?: string }): Promise<string> => {
+    const res = await apiClient.post(path, body);
     return res.data?.message || "Thanks for letting us know. Our team will review this post.";
   },
 

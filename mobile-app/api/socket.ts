@@ -120,6 +120,8 @@ export async function connectCallSocket(): Promise<void> {
     // Anything that happened to a live call while we were disconnected.
     require('../lib/callSync').reconcileCall();
     resyncPartnerSide();
+    // Community chat messages that arrived while disconnected.
+    require('../lib/communityChatCache').resyncChats();
     // Ride events missed while disconnected (accepted, arrived, cancelled...): ask the server.
     if (FEATURES.rides) require('../hooks/useRides').pullActiveRide();
     topics.forEach((topic) => sendFrame({ type: 'subscribe', topic }));

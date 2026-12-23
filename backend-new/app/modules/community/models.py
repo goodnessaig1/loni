@@ -17,7 +17,7 @@ Storage decisions
   consistent; every read filters `deleted_at IS NULL`.
 """
 from sqlalchemy import (
-    Column, String, Integer, DateTime, ForeignKey, Text, Index, UniqueConstraint,
+    CheckConstraint, Column, String, Integer, DateTime, ForeignKey, Text, Index, UniqueConstraint,
 )
 from sqlalchemy.orm import relationship as sa_relationship
 from sqlalchemy.sql import func
@@ -131,5 +131,90 @@ class CommunityModeration(Base):
     first_reported_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_reported_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     note = Column(String(1000), nullable=True)
+    decided_by = Column(String(12), ForeignKey('staff.id', ondelete='SET NULL'), nullable=True)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+# ── One-on-one chats ─────────────────────────────────────────────────────────
+
+class CommunityConversation(Base):
+    """
+    A private chat between two members. The pair is stored in a fixed order (user_a_id < user_b_id) under a
+    UNIQUE constraint, so two people can only ever share one chat, whoever opens it first.
+    """
+    __tablename__ = 'community_conversations'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_a_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    user_b_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    # Newest message: orders the chat list and is its page cursor. Null until someone writes, and such chats
+    # are not listed. Not a foreign key, because messages already point here (it would be a cycle).
+    last_message_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint('user_a_id', 'user_b_id', name='uq_community_conversation_pair'),
+        CheckConstraint('user_a_id < user_b_id', name='ck_community_conversation_order'),
+        Index('ix_community_conversations_a', 'user_a_id', 'last_message_id'),
+        Index('ix_community_conversations_b', 'user_b_id', 'last_message_id'),
+    )
+
+
+class CommunityMessage(Base):
+    __tablename__ = 'community_messages'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    conversation_id = Column(Integer, ForeignKey('community_conversations.id', ondelete='CASCADE'), nullable=False)
+    sender_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    client_id = Column(String(64), nullable=False)
+    body = Column(Text, nullable=False, default='', server_default='')
+    image_url = Column(String(500), nullable=True)
+    audio_url = Column(String(500), nullable=True)
+    audio_ms = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        # A phone that retries after a dropped connection must not send the message twice.
+        UniqueConstraint('conversation_id', 'sender_id', 'client_id', name='uq_community_message_client'),
+        Index('ix_community_messages_thread', 'conversation_id', 'id'),
+        Index('ix_community_messages_sender', 'sender_id'),
+    )
+
+
+class CommunityConversationRead(Base):
+    """How far each person has read. Unread = the other person's messages after this one."""
+    __tablename__ = 'community_conversation_reads'
+
+    conversation_id = Column(Integer, ForeignKey('community_conversations.id', ondelete='CASCADE'), primary_key=True)
+    user_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    last_read_message_id = Column(Integer, nullable=False, default=0, server_default='0')
+
+
+class CommunityBlock(Base):
+    """`blocker` does not want to hear from `blocked`. While it stands neither can write to the other."""
+    __tablename__ = 'community_blocks'
+
+    blocker_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    blocked_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class CommunityMessageReport(Base):
+    """
+    A chat message flagged for the LONI team, and where staff are with it. In a one-on-one chat only the person
+    who received a message can report it, so there is at most one report per message and one row holds both.
+    """
+    __tablename__ = 'community_message_reports'
+    __table_args__ = (Index('ix_community_message_reports_status', 'status', 'created_at'),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    message_id = Column(Integer, ForeignKey('community_messages.id', ondelete='CASCADE'), nullable=False, unique=True)
+    reporter_id = Column(String(12), ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    reason = Column(String(40), nullable=False)  # a key of REPORT_REASONS
+    note = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    # new | under_review | escalated | dismissed | resolved
+    status = Column(String(20), nullable=False, default='new', server_default='new')
+    staff_note = Column(String(1000), nullable=True)
     decided_by = Column(String(12), ForeignKey('staff.id', ondelete='SET NULL'), nullable=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)

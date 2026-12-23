@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, TextInput, TouchableOpacity, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Avatar } from '../Avatar';
@@ -7,6 +7,7 @@ import { HelixaText } from '../HelixaText';
 import type { CommunityComment, CommunityPost } from '../../api/community';
 import { useAuth } from '../../hooks/useAuth';
 import { useAddComment, usePostComments } from '../../hooks/useCommunity';
+import { useOpenChat } from '../../hooks/useCommunityChats';
 import { relativeTime } from '../../lib/relativeTime';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -18,9 +19,22 @@ const MAX_LENGTH = 1000;
 function CommentCard({ c }: { c: CommunityComment }) {
   const { colors } = useTheme();
   const sending = c.id < 0; // optimistic row that has not reached the server yet
+  const openChat = useOpenChat();
+  const canMessage = !c.is_mine && !!c.author.id;
+  const offerChat = () =>
+    Alert.alert(c.author.name, undefined, [
+      { text: `Message ${c.author.name}`, onPress: () => openChat.mutate(c.author.id) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   return (
     <View style={{ flexDirection: 'row', gap: 12, backgroundColor: colors.elevated, borderRadius: 14, padding: 14, marginBottom: 10, opacity: sending ? 0.55 : 1 }}>
-      <Avatar uri={c.author.profile_picture} name={c.author.name} style={{ width: 44, height: 44, borderRadius: 22 }} />
+      <TouchableOpacity
+        onPress={offerChat}
+        disabled={!canMessage}
+        accessibilityRole={canMessage ? 'button' : undefined}
+        accessibilityLabel={canMessage ? `Message ${c.author.name}` : undefined}>
+        <Avatar uri={c.author.profile_picture} name={c.author.name} style={{ width: 44, height: 44, borderRadius: 22 }} />
+      </TouchableOpacity>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <HelixaText style={{ fontSize: 17, color: colors.text }}>{c.is_mine ? 'You' : c.author.name}</HelixaText>

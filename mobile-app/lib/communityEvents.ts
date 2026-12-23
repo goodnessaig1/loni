@@ -7,6 +7,7 @@
  * somebody else's brand-new post is, by definition, neither mine nor liked by me.
  */
 import type { CommunityComment, CommunityPost, PostStats } from '../api/community';
+import { applyChatEvent } from './communityChatCache';
 import { appendComment, patchPost, prependPost, removePost } from './communityCache';
 
 export function applyServerCommunityEvent(type: string, data: any) {
@@ -31,6 +32,10 @@ export function applyServerCommunityEvent(type: string, data: any) {
       appendComment(comment);
       break;
     }
+    case 'community_message':
+    case 'community_chat_read':
+      applyChatEvent(type, data);
+      break;
     default:
       break;
   }

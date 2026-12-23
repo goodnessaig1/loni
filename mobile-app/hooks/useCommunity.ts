@@ -209,11 +209,11 @@ export function useReportReasons(enabled: boolean) {
   return query.data?.length ? query.data : DEFAULT_REPORT_REASONS;
 }
 
-/** Report a post to the LONI team. Shows the server's thank-you (or why it failed) as a toast. */
-export function useReportPost() {
+/** Report a post or a chat message to the LONI team. Shows the server's thank-you (or why it failed) as a toast. */
+export function useReport(path: string) {
   return useMutation({
-    mutationFn: ({ postId, reason, note }: { postId: number; reason: string; note?: string }) =>
-      communityApi.reportPost(postId, { reason, note: note?.trim() || undefined }),
+    mutationFn: ({ reason, note }: { reason: string; note?: string }) =>
+      communityApi.report(path, { reason, note: note?.trim() || undefined }),
     onSuccess: (message) => Toast.show({ type: 'success', text1: 'Report sent', text2: message }),
     onError: (e: any) => {
       const tooMany = e?.response?.status === 429;
