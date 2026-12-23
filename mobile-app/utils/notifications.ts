@@ -53,7 +53,8 @@ export function setupNotificationHandlers() {
       // receiver's phone - lib/callTones.ts). A call push shown here as well made a second sound -
       // on the caller's phone too, for "accepted" / "ended" updates.
       const type = (notification.request.content.data as { type?: unknown } | undefined)?.type;
-      if (typeof type === 'string' && CALL_PUSH_TYPES.has(type)) {
+      // A community chat message has its own in-app banner (none while that chat is open).
+      if (typeof type === 'string' && (CALL_PUSH_TYPES.has(type) || type === 'community_message')) {
         return { shouldShowAlert: false, shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: false };
       }
       return { shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: true, shouldShowBanner: true, shouldShowList: true };

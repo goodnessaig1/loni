@@ -44,8 +44,14 @@ def anyio_backend():
 
 @pytest.fixture
 async def session_factory():
-    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    # TEST_POSTGRES_URL (postgresql+asyncpg://..., a THROWAWAY database: its tables are dropped) runs the tests
+    # on the real engine instead.
+    pg = os.environ.get("TEST_POSTGRES_URL")
+    engine = create_async_engine(pg) if pg else create_async_engine(
+        "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     async with engine.begin() as conn:
+        if pg:
+            await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     await engine.dispose()

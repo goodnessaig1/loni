@@ -17,6 +17,7 @@ import {
   openPartnerPush,
   setPartnerSession,
 } from '../lib/partnerEvents';
+import { applyChatPush, openChatScreen } from '../lib/communityChatCache';
 import { router } from 'expo-router';
 import { setupCallKeep } from '../lib/callKeepService';
 import { requestMicrophonePermission } from '../lib/permissions';
@@ -45,6 +46,10 @@ function openPushTarget(data: PushData, role: ReturnType<typeof accountRole>) {
   // A partner joined or left: open her support-partner list.
   if (type.startsWith('partner_')) {
     router.push('/profile/emergency-contacts' as any);
+    return;
+  }
+  if (type === 'community_message' && data?.conversation_id) {
+    openChatScreen(data.conversation_id);
     return;
   }
   // Someone commented on her post (same place the Notification Centre row opens).
@@ -163,6 +168,10 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
           visibilityTime: 8000,
           onPress: () => { Toast.hide(); openFromPush(data); },
         });
+        return;
+      }
+      if (data?.type === 'community_message') {
+        applyChatPush(data, remoteMessage.notification?.title, remoteMessage.notification?.body);
         return;
       }
       if (typeof data?.type === 'string' && data.type.startsWith('ride_')) {

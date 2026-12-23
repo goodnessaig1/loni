@@ -13,6 +13,7 @@ import type { CommunityPost } from '../../api/community';
 import { formatCount } from '../../lib/formatCount';
 import { relativeTime } from '../../lib/relativeTime';
 import { useToggleLike } from '../../hooks/useCommunity';
+import { useOpenChat } from '../../hooks/useCommunityChats';
 import { useTheme } from '../../context/ThemeContext';
 import { cdnImage } from '../../lib/cdnImage';
 
@@ -27,6 +28,7 @@ interface Props {
 function PostCardBase({ post, onDelete }: Props) {
   const { colors, isDark } = useTheme();
   const toggleLike = useToggleLike(post.id);
+  const openChat = useOpenChat();
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -49,9 +51,10 @@ function PostCardBase({ post, onDelete }: Props) {
       { text: 'Delete', style: 'destructive', onPress: () => onDelete(post) },
     ]);
 
-  // Someone else's post: the menu offers reporting it to the LONI team.
+  // Someone else's post: message her privately, or report it to the LONI team.
   const openOptions = () =>
     Alert.alert('Post options', undefined, [
+      ...(post.author.id ? [{ text: `Message ${post.author.name}`, onPress: () => openChat.mutate(post.author.id) }] : []),
       { text: 'Report post', style: 'destructive', onPress: () => setReportOpen(true) },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -131,7 +134,7 @@ function PostCardBase({ post, onDelete }: Props) {
       {commentsOpen && <InlineComments post={post} />}
 
       {!post.is_mine && reportOpen && (
-        <ReportModal visible={reportOpen} postId={post.id} authorName={post.author.name} onClose={() => setReportOpen(false)} />
+        <ReportModal visible={reportOpen} what="post" path={`/community/posts/${post.id}/report`} authorName={post.author.name} onClose={() => setReportOpen(false)} />
       )}
     </View>
   );

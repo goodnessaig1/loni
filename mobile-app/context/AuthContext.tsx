@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useRef } from 'react';
 import { resetRideMemory, useRideStore } from '../store/rideStore';
 import * as SecureStore from 'expo-secure-store';
 import { apiClient, isSuspendedError, setAccountSuspendedHandler, setSessionExpiredHandler } from '../api/client';
+import { useChatOutbox } from '../store/chatOutbox';
 import { queryClient } from '../lib/queryClient';
 import { unregisterPush } from '../lib/pushRegistration';
 import { router } from 'expo-router';
@@ -94,6 +95,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await SecureStore.deleteItemAsync(REMEMBER_KEY);
     queryClient.clear();
     forgetRides();
+    useChatOutbox.getState().clear();
     setUser(null);
   };
 
@@ -150,6 +152,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (userRef.current && userRef.current.id !== me.id) {
       queryClient.clear();
       forgetRides();
+      useChatOutbox.getState().clear();
     }
     await SecureStore.setItemAsync('userToken', token);
     await SecureStore.setItemAsync(REMEMBER_KEY, options?.remember === false ? '0' : '1');
@@ -168,6 +171,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       // Cached subscription / care / community data belongs to the account that just left.
       queryClient.clear();
       forgetRides();
+      useChatOutbox.getState().clear();
       setUser(null);
     } finally {
       // Requests already in flight for the old account may still come back with 401 for a moment.

@@ -39,3 +39,16 @@ export const CommunityBubbleIcon = ({ size = 20, color = '#FFFFFF' }: { size?: n
     />
   </Svg>
 );
+
+/** Round speech bubble with lines ("My Chats"). */
+export const ChatBubbleIcon = ({ size = 22, color = '#FFFFFF' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M12 21a9 9 0 1 0-8.06-5L3 21l5-.94A8.96 8.96 0 0 0 12 21Z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinejoin="round"
+    />
+    <Path d="M8.5 10.5h7M8.5 14h4.5" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+  </Svg>
+);

@@ -11,6 +11,7 @@ from app.modules.admin.notifications import router as admin_notifications_router
 from app.modules.admin.ops import router as admin_ops_router
 from app.modules.admin.dispatch import router as admin_dispatch_router
 from app.modules.admin.community import router as admin_community_router
+from app.modules.admin.community_messages import router as admin_community_messages_router
 from app.modules.admin.analytics import router as admin_analytics_router
 from app.modules.staff.auth_router import router as staff_auth_router
 from app.modules.staff.router import router as staff_router
@@ -22,6 +23,7 @@ from app.modules.driver_training.router import router as driver_training_router
 from app.modules.driver_training.admin_router import router as driver_training_admin_router
 from app.modules.rides.router import router as rides_router
 from app.modules.community.router import router as community_router
+from app.modules.community.chat_router import router as community_chat_router
 from app.modules.subscriptions.router import router as subscriptions_router
 from app.modules.care.router import router as care_router
 from app.modules.checkins.router import router as checkins_router
@@ -44,6 +46,7 @@ api_router.include_router(admin_ops_router, prefix="/admin", tags=["admin-operat
 if settings.RIDES_ENABLED:
     api_router.include_router(admin_dispatch_router, prefix="/admin", tags=["admin-dispatch"])
 api_router.include_router(admin_community_router, prefix="/admin", tags=["admin-community"])
+api_router.include_router(admin_community_messages_router, prefix="/admin", tags=["admin-community"])
 api_router.include_router(admin_analytics_router, prefix="/admin", tags=["admin-analytics"])
 api_router.include_router(maternal_admin_router, prefix="/admin/maternal", tags=["admin-maternal"])
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
@@ -55,6 +58,7 @@ if settings.RIDES_ENABLED:  # riders are out of the MVP
     api_router.include_router(driver_training_router, prefix="/driver-training", tags=["driver-training"])
     api_router.include_router(rides_router, prefix="/rides", tags=["rides"])
 api_router.include_router(community_router, prefix="/community", tags=["community"])
+api_router.include_router(community_chat_router, prefix="/community", tags=["community-chats"])
 api_router.include_router(subscriptions_router, prefix="/subscriptions", tags=["subscriptions"])
 api_router.include_router(care_router, prefix="/care", tags=["care"])
 api_router.include_router(checkins_router, prefix="/checkins", tags=["checkins"])

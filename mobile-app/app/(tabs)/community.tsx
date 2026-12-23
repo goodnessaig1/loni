@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { CalText } from '../../components/CalText';
 import { HelixaText } from '../../components/HelixaText';
@@ -25,23 +26,18 @@ import {
   useDeletePost,
   useViewTracker,
 } from '../../hooks/useCommunity';
+import { useDebounced } from '../../hooks/useDebounced';
+import { useUnreadChats } from '../../hooks/useCommunityChats';
 import { PressableScale, Reveal, RevealList } from '../../components/motion';
+import { ChatBubbleIcon } from '../../components/community/CommunityIcons';
 
 const PINK = '#C93A86';
 
-/** Debounce a fast-changing value (the search box) so we don't hit the API on every keystroke. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
-
 export default function CommunityScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
+  const unreadChats = useUnreadChats();
 
   const [searchText, setSearchText] = useState('');
   const search = useDebounced(searchText.trim(), 350);
@@ -75,7 +71,23 @@ export default function CommunityScreen() {
   const header = (
     <View>
       <Reveal index={0}>
-      <CalText style={{ fontSize: 30, color: PINK, marginTop: 14 }}>Community</CalText>
+      <PressableScale
+        onPress={() => router.push('/community-chats' as any)}
+        accessibilityRole="button"
+        accessibilityLabel={unreadChats > 0 ? `My Chats, ${unreadChats} unread` : 'My Chats'}
+        style={{
+          alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, marginTop: 10,
+          paddingHorizontal: 18, borderRadius: 23, backgroundColor: isDark ? colors.elevated : '#000',
+        }}>
+        <ChatBubbleIcon />
+        <HelixaText weight="bold" style={{ fontSize: 16, color: '#FFF' }}>My Chats</HelixaText>
+        {unreadChats > 0 && (
+          <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: PINK, alignItems: 'center', justifyContent: 'center' }}>
+            <HelixaText weight="bold" style={{ fontSize: 12, color: '#FFF' }}>{unreadChats > 99 ? '99+' : unreadChats}</HelixaText>
+          </View>
+        )}
+      </PressableScale>
+      <CalText style={{ fontSize: 30, color: PINK, marginTop: 6 }}>Community</CalText>
       <HelixaText style={{ fontSize: 17, lineHeight: 26, color: colors.textSecondary, marginTop: 10 }}>
         A warm space to share, ask, and encourage one another.
       </HelixaText>

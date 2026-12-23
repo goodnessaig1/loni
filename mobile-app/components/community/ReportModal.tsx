@@ -6,27 +6,30 @@ import { CalText } from '../CalText';
 import { HelixaText } from '../HelixaText';
 import { ModalKeyboardAvoid } from '../KeyboardAvoid';
 import { REPORT_NOTE_MAX } from '../../api/community';
-import { useReportPost, useReportReasons } from '../../hooks/useCommunity';
+import { useReport, useReportReasons } from '../../hooks/useCommunity';
 import { useTheme } from '../../context/ThemeContext';
 
 const PINK = '#C93A86';
 
 interface Props {
   visible: boolean;
-  postId: number;
+  what: 'post' | 'message';
+  /** The endpoint that takes the report. */
+  path: string;
   authorName: string;
   onClose: () => void;
+  onSent?: () => void;
 }
 
 /**
- * "Report post" card: pick a reason, optionally add a few words, send. Reports are anonymous: the author
- * is never told who reported them. Reporting the same post again just updates your reason.
+ * "Report post" / "Report message" card: pick a reason, optionally add a few words, send. Reports are anonymous: the author
+ * is never told who reported them. Reporting the same thing again just updates your reason.
  */
-export function ReportModal({ visible, postId, authorName, onClose }: Props) {
+export function ReportModal({ visible, what, path, authorName, onClose, onSent }: Props) {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const reasons = useReportReasons(visible);
-  const report = useReportPost();
+  const report = useReport(path);
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [typing, setTyping] = useState(false);
@@ -44,24 +47,27 @@ export function ReportModal({ visible, postId, authorName, onClose }: Props) {
 
   const submit = () => {
     if (!reason || report.isPending) return;
-    report.mutate({ postId, reason, note }, { onSuccess: onClose });
+    report.mutate({ reason, note }, { onSuccess: () => { onClose(); onSent?.(); } });
   };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <ModalKeyboardAvoid style={{ flex: 1, backgroundColor: colors.overlay }}>
+        {/* accessible={false} on both: otherwise a screen reader sees the whole card as a single button. */}
         <Pressable
+          accessible={false}
           onPress={close}
           style={{ flex: 1, justifyContent: typing ? 'flex-start' : 'center', paddingHorizontal: 22, paddingTop: insets.top + 12, paddingBottom: 12 }}>
           {/* Swallow touches so tapping inside the card doesn't dismiss it. */}
           <Pressable
+            accessible={false}
             onPress={() => {}}
             style={{
               maxHeight: '100%', backgroundColor: colors.card, borderRadius: 22, padding: 22,
               shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.12, shadowRadius: 24, elevation: 10,
             }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.divider }}>
-              <CalText style={{ fontSize: 22, color: colors.text }}>Report post</CalText>
+              <CalText style={{ fontSize: 22, color: colors.text }}>Report {what}</CalText>
               <TouchableOpacity onPress={close} hitSlop={12} accessibilityLabel="Close" disabled={report.isPending}>
                 <Feather name="x" size={24} color={colors.text} />
               </TouchableOpacity>
@@ -69,7 +75,7 @@ export function ReportModal({ visible, postId, authorName, onClose }: Props) {
 
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
               <HelixaText style={{ fontSize: 15, lineHeight: 22, color: colors.textSecondary, marginTop: 14 }}>
-                Why are you reporting {authorName}&apos;s post? The LONI team will review it. {authorName} won&apos;t see who reported it.
+                Why are you reporting {authorName}&apos;s {what}? {what === 'post' ? 'The LONI team will review it.' : 'The LONI team will see this message, but not the rest of your chat.'} {authorName} won&apos;t be told who reported it.
               </HelixaText>
 
               <View accessibilityRole="radiogroup" style={{ marginTop: 14, gap: 8 }}>
